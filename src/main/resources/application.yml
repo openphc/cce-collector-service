@@ -63,7 +63,7 @@ spring:
     bootstrap-servers: ${SPRING_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
-      value-serializer: org.springframework.kafka.support.serializer.JacksonJsonSerializer
+      value-serializer: org.openphc.cce.common.kafka.KafkaJsonSerializer
       acks: ${SPRING_KAFKA_PRODUCER_ACKS:all}
       retries: ${SPRING_KAFKA_PRODUCER_RETRIES:3}
       properties:

@@ -14,7 +14,7 @@ Detailed reference for all Kafka topics, message schemas, publishing contracts, 
 | **Direction** | Produced by Collector, consumed by Matcher Service |
 | **Message Key** | `subject` (patient UPID) — guarantees per-patient ordering. Extracted from FHIR resource: Patient `identifier[]` (matching system URI) or `id`; RelatedPerson `patient` reference; other resources via `subject`/`patient` reference |
 | **Message Value** | CloudEvents JSON (lowercase field names per spec) |
-| **Serialization** | Key: `StringSerializer`, Value: `JacksonJsonSerializer` (Jackson 3) |
+| **Serialization** | Key: `StringSerializer`, Value: `KafkaJsonSerializer` from cce-common-util (Jackson 3, same JSON as before) |
 | **Guarantees** | At-least-once delivery (idempotent producer, synchronous publish) |
 | **Ordering** | Per-patient ordering within a partition (key = patient UPID) |
 
@@ -38,7 +38,7 @@ spring:
     bootstrap-servers: ${SPRING_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
-      value-serializer: org.springframework.kafka.support.serializer.JacksonJsonSerializer
+      value-serializer: org.openphc.cce.common.kafka.KafkaJsonSerializer
       acks: ${SPRING_KAFKA_PRODUCER_ACKS:all}
       retries: ${SPRING_KAFKA_PRODUCER_RETRIES:3}
       properties:

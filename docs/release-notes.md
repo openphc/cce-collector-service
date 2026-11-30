@@ -23,7 +23,7 @@ same endpoints, the same Kafka messages and the same database rows.
 - **Jackson 3** (`tools.jackson`). `spring.jackson.use-jackson2-defaults: true` keeps the JSON this
   service writes exactly as before. The date setting moved to
   `spring.jackson.datatype.datetime.write-dates-as-timestamps`, its Boot 4 name.
-- **Kafka**: the producer uses `JacksonJsonSerializer`, the Jackson 3 version of `JsonSerializer`.
+- **Kafka**: the producer uses `KafkaJsonSerializer` from `cce-common-util`. It writes the same bytes as before. Spring Kafka 4's own serializer would have written timestamps as ISO strings instead of numbers, and sorted the fields.
 - **Database**: `raw_payload` (a JSON column) is mapped through `JsonColumnConfig` from
   `cce-common-util`, because Hibernate 7.2's own JSON mapper only knows Jackson 2.
 - **Other upgrades**: Gradle 9.9.3, SonarQube Gradle plugin 7.6, logstash-logback-encoder 9.0 (Jackson

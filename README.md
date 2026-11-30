@@ -51,12 +51,13 @@ The **Collector Service** is the event ingestion gateway of the Care Coordinatio
 | Concern | Technology | Version |
 |---------|------------|---------|
 | Language | Java | 21 (LTS) |
-| Framework | Spring Boot | 3.4.x |
-| Build tool | Gradle | 8.x |
+| Framework | Spring Boot | 4.0.x |
+| Build tool | Gradle | 9.x |
 | Database | PostgreSQL | 16+ |
 | Message broker | Apache Kafka | 3.7+ (KRaft mode) |
-| FHIR library | HAPI FHIR | 7.4.0 |
-| Shared library | `cce-common-util` | 2.0.0 (sibling checkout, `includeBuild`) |
+| FHIR library | HAPI FHIR | 9.0.0 |
+| JSON | Jackson | 3.x (`tools.jackson`) |
+| Shared library | `cce-common-util` | 2.1.0 (sibling checkout, `includeBuild`) |
 | Metrics | Micrometer + Prometheus | — |
 | Logging | Logback + LogstashEncoder | JSON in production |
 
@@ -64,7 +65,7 @@ The **Collector Service** is the event ingestion gateway of the Care Coordinatio
 
 - **Java 21** (Eclipse Temurin recommended)
 - **Docker** and **Docker Compose** (for local infrastructure)
-- **Gradle 8.x** (wrapper included — no global install needed)
+- **Gradle 9.x** (wrapper included — no global install needed)
 - **`cce-common-util`** checked out as a sibling directory — wired in via `includeBuild`, so there is
   nothing to publish or install; a change there is picked up on the next build
 

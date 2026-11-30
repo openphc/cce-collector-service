@@ -8,6 +8,30 @@
 
 ---
 
+## Unreleased — Spring Boot 4.0, HAPI FHIR 9.0.0 and Jackson 3
+
+**Branch:** `release-2.1.0`
+
+### Summary
+
+The service moves to Spring Boot 4.0.10, HAPI FHIR 9.0.0 and Jackson 3. Behaviour does not change: the
+same endpoints, the same Kafka messages and the same database rows.
+
+- **Spring Boot 4.0.10** (Spring Framework 7, Hibernate 7.2, Spring Kafka 4). The web, Kafka and
+  Flyway dependencies use Boot 4's starters (`spring-boot-starter-webmvc`, `-kafka`, `-flyway`).
+- **HAPI FHIR 9.0.0** for FHIR R4 validation.
+- **Jackson 3** (`tools.jackson`). `spring.jackson.use-jackson2-defaults: true` keeps the JSON this
+  service writes exactly as before. The date setting moved to
+  `spring.jackson.datatype.datetime.write-dates-as-timestamps`, its Boot 4 name.
+- **Kafka**: the producer uses `JacksonJsonSerializer`, the Jackson 3 version of `JsonSerializer`.
+- **Database**: `raw_payload` (a JSON column) is mapped through `JsonColumnConfig` from
+  `cce-common-util`, because Hibernate 7.2's own JSON mapper only knows Jackson 2.
+- **Other upgrades**: Gradle 9.9.3, SonarQube Gradle plugin 7.6, logstash-logback-encoder 9.0 (Jackson
+  3), java-uuid-generator 5.2.0. `jackson-datatype-jsr310` is gone: Jackson 3 handles `java.time` itself.
+- Must be released with `cce-common-util` `release-2.1.0`, which carries the same upgrade.
+
+---
+
 ## Unreleased — `facilityname` CloudEvents extension attribute
 
 **Branch:** `release-2.0.0`

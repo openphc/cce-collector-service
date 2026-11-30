@@ -21,7 +21,7 @@ env:
   # sibling directory (includeBuild '../cce-common-util'), so CI has to check it
   # out next to this repo or Gradle fails while evaluating settings, before any
   # task runs. Bump this when the service moves to a new common-util line.
-  COMMON_UTIL_REF: release-2.0.0
+  COMMON_UTIL_REF: release-2.1.0
 
 jobs:
   build:

@@ -1,9 +1,9 @@
 package org.openphc.cce.collector.api.dto;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.cfg.DateTimeFeature;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
@@ -31,9 +31,9 @@ class DtoSerializationTest {
 
     @BeforeAll
     static void setup() {
-        mapper = new ObjectMapper();
-        mapper.registerModule(new JavaTimeModule());
-        mapper.disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+        mapper = JsonMapper.builderWithJackson2Defaults()
+                .disable(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
+                .build();
 
         validator = Validation.buildDefaultValidatorFactory().getValidator();
     }
@@ -80,7 +80,7 @@ class DtoSerializationTest {
             assertThat(req.getFacilityid()).isEqualTo("0001");
             assertThat(req.getCorrelationid()).isEqualTo("corr-abc-123");
             assertThat(req.getSourceeventid()).isEqualTo("enc-001");
-            assertThat(req.getData().get("resourceType").asText()).isEqualTo("Encounter");
+            assertThat(req.getData().get("resourceType").asString()).isEqualTo("Encounter");
         }
 
         @Test
@@ -328,7 +328,7 @@ class DtoSerializationTest {
                     .build();
 
             JsonNode node = mapper.valueToTree(req);
-            String timeValue = node.get("time").asText();
+            String timeValue = node.get("time").asString();
 
             // Must be ISO-8601 string, not a numeric timestamp
             assertThat(timeValue).contains("2026-03-01");
@@ -357,8 +357,8 @@ class DtoSerializationTest {
             JsonNode node = mapper.valueToTree(response);
 
             assertThat(node.has("data")).isTrue();
-            assertThat(node.get("data").get("eventId").asText()).isEqualTo("uuid-123");
-            assertThat(node.get("data").get("status").asText()).isEqualTo("accepted");
+            assertThat(node.get("data").get("eventId").asString()).isEqualTo("uuid-123");
+            assertThat(node.get("data").get("status").asString()).isEqualTo("accepted");
         }
 
         @Test
@@ -396,8 +396,8 @@ class DtoSerializationTest {
             JsonNode node = mapper.valueToTree(error);
 
             assertThat(node.has("error")).isTrue();
-            assertThat(node.get("error").get("code").asText()).isEqualTo("VALIDATION_ERROR");
-            assertThat(node.get("error").get("message").asText()).isEqualTo("Missing field: type");
+            assertThat(node.get("error").get("code").asString()).isEqualTo("VALIDATION_ERROR");
+            assertThat(node.get("error").get("message").asString()).isEqualTo("Missing field: type");
         }
 
         @Test

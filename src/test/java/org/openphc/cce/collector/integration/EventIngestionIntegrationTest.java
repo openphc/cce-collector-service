@@ -1,8 +1,8 @@
 package org.openphc.cce.collector.integration;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.JsonNodeFactory;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.JsonNodeFactory;
+import tools.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -316,7 +316,7 @@ class EventIngestionIntegrationTest extends AbstractIntegrationTest {
                 """;
 
             mockMvc.perform(post(EVENTS_URL).contentType(JSON).content(json))
-                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(status().isUnprocessableContent())
                     .andExpect(jsonPath("$.error.code").value("PAYLOAD_VALIDATION_ERROR"));
 
             verify(inboundEventProducer, never()).publish(any());
@@ -344,7 +344,7 @@ class EventIngestionIntegrationTest extends AbstractIntegrationTest {
                 """;
 
             mockMvc.perform(post(EVENTS_URL).contentType(JSON).content(json))
-                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(status().isUnprocessableContent())
                     .andExpect(jsonPath("$.error.code").value("PAYLOAD_VALIDATION_ERROR"));
 
             verify(inboundEventProducer, never()).publish(any());
@@ -371,7 +371,7 @@ class EventIngestionIntegrationTest extends AbstractIntegrationTest {
                 """;
 
             mockMvc.perform(post(EVENTS_URL).contentType(JSON).content(json))
-                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(status().isUnprocessableContent())
                     .andExpect(jsonPath("$.error.code").value("PAYLOAD_VALIDATION_ERROR"));
 
             verify(inboundEventProducer, never()).publish(any());
@@ -588,7 +588,7 @@ class EventIngestionIntegrationTest extends AbstractIntegrationTest {
                 }
                 """;
             mockMvc.perform(post(EVENTS_URL).contentType(JSON).content(invalidFhir))
-                    .andExpect(status().isUnprocessableEntity());
+                    .andExpect(status().isUnprocessableContent());
 
             // The event is wrong. Sending it again cannot help, so the rejection is final.
             mockMvc.perform(post(EVENTS_URL).contentType(JSON).content(invalidFhir))

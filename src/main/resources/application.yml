@@ -18,8 +18,12 @@ spring:
 
   # ---------- Jackson ----------
   jackson:
-    serialization:
-      write-dates-as-timestamps: false
+    # Jackson 3 changed some defaults (it sorts properties, for one); keep Jackson 2's so the JSON
+    # this service writes does not change.
+    use-jackson2-defaults: true
+    datatype:
+      datetime:
+        write-dates-as-timestamps: false
     default-property-inclusion: non_null
 
   # ---------- DataSource (PostgreSQL + HikariCP) ----------
@@ -59,7 +63,7 @@ spring:
     bootstrap-servers: ${SPRING_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
-      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JacksonJsonSerializer
       acks: ${SPRING_KAFKA_PRODUCER_ACKS:all}
       retries: ${SPRING_KAFKA_PRODUCER_RETRIES:3}
       properties:

@@ -1,7 +1,7 @@
 package org.openphc.cce.collector.service;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import lombok.extern.slf4j.Slf4j;
@@ -135,7 +135,7 @@ public class RejectedEventRepublisher {
         EventIngestionRequest request;
         try {
             request = objectMapper.readValue(rejectedEvent.getRawPayload(), EventIngestionRequest.class);
-        } catch (JsonProcessingException ex) {
+        } catch (JacksonException ex) {
             // The stored payload cannot be read. This reason is final, so the job leaves the row alone.
             rejectionService.recordRejection(rejectedEvent, RejectionReason.DESERIALIZATION_ERROR,
                     ex.getMessage());

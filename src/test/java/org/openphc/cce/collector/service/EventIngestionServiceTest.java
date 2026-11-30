@@ -1,7 +1,8 @@
 package org.openphc.cce.collector.service;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -65,7 +66,7 @@ class EventIngestionServiceTest {
     private KafkaTopicProperties kafkaTopicProperties;
 
     private static final long MAX_PAYLOAD_SIZE = 1_048_576L; // 1 MB
-    private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final ObjectMapper MAPPER = JsonMapper.builderWithJackson2Defaults().build();
 
     private static final UUID EVENT_ID = UUID.randomUUID();
     private static final String CLOUD_EVENTS_ID = "evt-001";

@@ -1,6 +1,7 @@
 package org.openphc.cce.collector.config;
 
 import org.openphc.cce.common.config.FhirConfig;
+import org.openphc.cce.common.config.JsonColumnConfig;
 import org.openphc.cce.common.fhir.ClinicalEventTimeExtractor;
 import org.openphc.cce.common.fhir.ResourceTypeDetector;
 import org.openphc.cce.common.kafka.KafkaTopicProperties;
@@ -41,6 +42,6 @@ import org.springframework.context.annotation.Import;
  */
 @Configuration
 @Import({FhirConfig.class, ClinicalEventTimeExtractor.class, ResourceTypeDetector.class,
-        KafkaTopicProperties.class})
+        KafkaTopicProperties.class, JsonColumnConfig.class})
 public class CommonUtilConfig {
 }

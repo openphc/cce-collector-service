@@ -63,7 +63,7 @@ It receives clinical events from external EHR/RHIE systems (via openHIM mediator
 | Concern | Technology | Version |
 |---------|------------|---------|
 | Language | Java | 21 (LTS) |
-| Framework | Spring Boot | 4.0.x |
+| Framework | Spring Boot | 4.2.x |
 | Build tool | Gradle | 8.x |
 | Database | PostgreSQL | 16+ |
 | Message broker | Apache Kafka | 3.7+ (KRaft mode) |

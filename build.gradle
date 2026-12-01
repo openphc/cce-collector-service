@@ -51,9 +51,9 @@ dependencies {
     implementation 'com.fasterxml.uuid:java-uuid-generator:5.2.0'
 
     // HAPI FHIR
+    // Parsing only. The Collector checks that a payload parses as a FHIR R4 resource; it does not run
+    // HAPI's profile validator, so hapi-fhir-validation is not needed.
     implementation "ca.uhn.hapi.fhir:hapi-fhir-structures-r4:${hapiFhirVersion}"
-    implementation "ca.uhn.hapi.fhir:hapi-fhir-validation:${hapiFhirVersion}"
-    implementation "ca.uhn.hapi.fhir:hapi-fhir-validation-resources-r4:${hapiFhirVersion}"
 
     // Observability
     implementation 'io.micrometer:micrometer-registry-prometheus'

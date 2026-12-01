@@ -19,14 +19,18 @@ same endpoints, the same Kafka messages and the same database rows.
 
 - **Spring Boot 4.2.0** (Spring Framework 7.1, Hibernate 7.4, Spring Kafka 4.2). The web, Kafka and
   Flyway dependencies use Boot 4's starters (`spring-boot-starter-webmvc`, `-kafka`, `-flyway`).
-- **HAPI FHIR 9.0.0** for FHIR R4 validation.
+- **HAPI FHIR 9.0.0** to parse FHIR R4 payloads.
+- **Removed `hapi-fhir-validation` and `hapi-fhir-validation-resources-r4`.** Nothing used them: the
+  Collector checks that a payload parses as an R4 resource and that its patient matches the subject;
+  it does not run HAPI's profile validator. They were the only source of Jackson 2, so the service now
+  has Jackson 3 only. The boot jar drops from 248 MB to 132 MB.
 - **Jackson 3** (`tools.jackson`). `spring.jackson.use-jackson2-defaults: true` keeps the JSON this
   service writes exactly as before. The date setting moved to
   `spring.jackson.datatype.datetime.write-dates-as-timestamps`, its Boot 4 name.
 - **Kafka**: the producer uses `KafkaJsonSerializer` from `cce-common-util`. It writes the same bytes as before. Spring Kafka 4's own serializer would have written timestamps as ISO strings instead of numbers, and sorted the fields.
 - **Database**: `raw_payload` (a JSON column) is mapped through `JsonColumnConfig` from
-  `cce-common-util`. It points Hibernate at Hibernate 7.4's Jackson 3 mapper, which keeps Jackson 2's
-  defaults, so stored rows read back unchanged.
+  `cce-common-util`. It pins Hibernate to Hibernate 7.4's Jackson 3 mapper, which keeps the JSON
+  settings used before Jackson 3, so stored rows read back unchanged.
 - **Other upgrades**: Gradle 9.9.3, SonarQube Gradle plugin 7.6, logstash-logback-encoder 9.0 (Jackson
   3), java-uuid-generator 5.2.0. `jackson-datatype-jsr310` is gone: Jackson 3 handles `java.time` itself.
 - Must be released with `cce-common-util` `release-2.1.0`, which carries the same upgrade.

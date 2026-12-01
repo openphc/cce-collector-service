@@ -18,9 +18,6 @@ spring:
 
   # ---------- Jackson ----------
   jackson:
-    # Jackson 3 changed some defaults (it sorts properties, for one); keep Jackson 2's so the JSON
-    # this service writes does not change.
-    use-jackson2-defaults: true
     datatype:
       datetime:
         write-dates-as-timestamps: false
@@ -63,7 +60,7 @@ spring:
     bootstrap-servers: ${SPRING_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
-      value-serializer: org.openphc.cce.common.kafka.KafkaJsonSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JacksonJsonSerializer
       acks: ${SPRING_KAFKA_PRODUCER_ACKS:all}
       retries: ${SPRING_KAFKA_PRODUCER_RETRIES:3}
       properties:

@@ -28,7 +28,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class EventDefaultsEnricherTest {
 
     private EventDefaultsEnricher enricher;
-    private static final ObjectMapper mapper = JsonMapper.builderWithJackson2Defaults().build();
+    private static final ObjectMapper mapper = JsonMapper.builder().build();
 
     @BeforeEach
     void setUp() {

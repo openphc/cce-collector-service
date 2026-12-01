@@ -66,7 +66,7 @@ class EventIngestionServiceTest {
     private KafkaTopicProperties kafkaTopicProperties;
 
     private static final long MAX_PAYLOAD_SIZE = 1_048_576L; // 1 MB
-    private static final ObjectMapper MAPPER = JsonMapper.builderWithJackson2Defaults().build();
+    private static final ObjectMapper MAPPER = JsonMapper.builder().build();
 
     private static final UUID EVENT_ID = UUID.randomUUID();
     private static final String CLOUD_EVENTS_ID = "evt-001";

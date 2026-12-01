@@ -32,7 +32,7 @@ import static org.mockito.Mockito.verify;
 @DisplayName("EventPublisher")
 class EventPublisherTest {
 
-    private static final ObjectMapper mapper = JsonMapper.builderWithJackson2Defaults().build();
+    private static final ObjectMapper mapper = JsonMapper.builder().build();
 
     @Mock
     private InboundEventProducer inboundEventProducer;

@@ -47,7 +47,7 @@ class InboundEventProducerTest {
 
     private static final String TOPIC = "cce.events.inbound";
     private static final int TIMEOUT_SECONDS = 30;
-    private static final ObjectMapper mapper = JsonMapper.builderWithJackson2Defaults().build();
+    private static final ObjectMapper mapper = JsonMapper.builder().build();
 
     @Mock
     private KafkaTemplate<String, EventIngestionRequest> kafkaTemplate;

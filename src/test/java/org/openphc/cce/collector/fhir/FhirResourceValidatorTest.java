@@ -29,7 +29,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class FhirResourceValidatorTest {
 
     private static FhirResourceValidator validator;
-    private static final ObjectMapper mapper = JsonMapper.builderWithJackson2Defaults().build();
+    private static final ObjectMapper mapper = JsonMapper.builder().build();
 
     @BeforeAll
     static void setup() {

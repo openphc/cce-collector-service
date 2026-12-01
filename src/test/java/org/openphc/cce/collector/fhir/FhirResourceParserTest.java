@@ -27,7 +27,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class FhirResourceParserTest {
 
     private static FhirResourceParser parser;
-    private static final ObjectMapper mapper = JsonMapper.builderWithJackson2Defaults().build();
+    private static final ObjectMapper mapper = JsonMapper.builder().build();
 
     @BeforeAll
     static void setup() {

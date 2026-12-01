@@ -62,7 +62,7 @@ class MetricsInstrumentationTest {
 
     private SimpleMeterRegistry meterRegistry;
     private EventIngestionService service;
-    private static final ObjectMapper MAPPER = JsonMapper.builderWithJackson2Defaults().build();
+    private static final ObjectMapper MAPPER = JsonMapper.builder().build();
     private static final UUID EVENT_ID = UUID.randomUUID();
 
     @BeforeEach

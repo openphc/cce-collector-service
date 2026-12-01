@@ -68,7 +68,7 @@ It receives clinical events from external EHR/RHIE systems (via openHIM mediator
 | Database | PostgreSQL | 16+ |
 | Message broker | Apache Kafka | 3.7+ (KRaft mode) |
 | FHIR library | HAPI FHIR | 9.0.0 |
-| JSON | Jackson | 3.x (`tools.jackson`), Jackson 2 defaults kept |
+| JSON | Jackson | 3.x (`tools.jackson`), Jackson 3's defaults |
 | DB access | Spring Data JPA + Hibernate | (Spring Boot managed) |
 | DB migration | Flyway | (Spring Boot managed) |
 | Connection pool | HikariCP | (Spring Boot default) |

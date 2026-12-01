@@ -55,7 +55,7 @@ class RejectedEventRepublisherTest {
         properties.setBatchSize(10);
         meterRegistry = new SimpleMeterRegistry();
         republisher = new RejectedEventRepublisher(repository, eventIngestionService, rejectionService,
-                properties, JsonMapper.builderWithJackson2Defaults().build(), meterRegistry);
+                properties, JsonMapper.builder().build(), meterRegistry);
     }
 
     private InboundEventLog rejectedEvent(String cloudeventsId) {

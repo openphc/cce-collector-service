@@ -3,7 +3,6 @@ package org.openphc.cce.collector.api.dto;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.cfg.DateTimeFeature;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
@@ -31,9 +30,7 @@ class DtoSerializationTest {
 
     @BeforeAll
     static void setup() {
-        mapper = JsonMapper.builderWithJackson2Defaults()
-                .disable(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
-                .build();
+        mapper = JsonMapper.builder().build();
 
         validator = Validation.buildDefaultValidatorFactory().getValidator();
     }

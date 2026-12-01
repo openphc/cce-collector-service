@@ -38,7 +38,7 @@ class PayloadValidatorTest {
     private FhirResourceValidator fhirResourceValidator;
 
     private PayloadValidator payloadValidator;
-    private static final ObjectMapper mapper = JsonMapper.builderWithJackson2Defaults().build();
+    private static final ObjectMapper mapper = JsonMapper.builder().build();
 
     @BeforeEach
     void setup() {

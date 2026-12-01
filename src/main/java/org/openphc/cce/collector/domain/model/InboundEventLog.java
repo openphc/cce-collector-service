@@ -1,12 +1,10 @@
 package org.openphc.cce.collector.domain.model;
 
-import com.fasterxml.uuid.Generators;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
-import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import org.hibernate.annotations.JdbcTypeCode;
@@ -20,6 +18,8 @@ import org.openphc.cce.collector.domain.model.enums.InboundStatus;
 
 import java.time.OffsetDateTime;
 import java.util.UUID;
+import org.hibernate.annotations.UuidGenerator;
+import org.openphc.cce.common.support.UuidV7Generator;
 
 /**
  * JPA entity mapped to the {@code inbound_event_log} table.
@@ -38,7 +38,9 @@ import java.util.UUID;
 @Builder
 public class InboundEventLog {
 
+    /** A UUIDv7 (time-ordered) key, made by cce-common-util's generator when the row is first saved. */
     @Id
+    @UuidGenerator(algorithm = UuidV7Generator.class)
     @Column(name = "id", updatable = false, nullable = false)
     private UUID id;
 
@@ -88,15 +90,6 @@ public class InboundEventLog {
     @Builder.Default
     private OffsetDateTime updatedAt = OffsetDateTime.now();
 
-    /**
-     * Generates a UUIDv7 (time-ordered) primary key before persisting.
-     */
-    @PrePersist
-    void generateId() {
-        if (this.id == null) {
-            this.id = Generators.timeBasedEpochGenerator().generate();
-        }
-    }
 
     @PreUpdate
     void onUpdate() {

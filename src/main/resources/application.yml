@@ -126,6 +126,11 @@ cce:
 
 # ---------- Logging ----------
 logging:
+  # JSON log lines (production profile, see logback-spring.xml) carry the service name.
+  structured:
+    json:
+      add:
+        service: ${spring.application.name}
   level:
     root: INFO
     org.openphc.cce.collector: INFO

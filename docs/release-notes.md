@@ -40,8 +40,14 @@ settings. The endpoints and the database tables stay the same. The JSON changes 
 - **Database**: `raw_payload` (a JSON column) uses Hibernate 7.4's Jackson 3 mapper, set in
   `application.yml` (`spring.jpa.properties.hibernate.type.json_format_mapper: jackson3`). Stored rows
   read back the same.
-- **Other upgrades**: Gradle 9.9.3, SonarQube Gradle plugin 7.6, logstash-logback-encoder 9.0 (Jackson
-  3), java-uuid-generator 5.2.0. `jackson-datatype-jsr310` is gone: Jackson 3 handles `java.time` itself.
+- **Other upgrades**: Gradle 9.9.3, SonarQube Gradle plugin 7.6. `jackson-datatype-jsr310` is gone:
+  Jackson 3 handles `java.time` itself.
+- **Fewer libraries**:
+  - JSON logs are written by Spring Boot's own structured logging (Logstash format) instead of
+    `logstash-logback-encoder`. The fields are the same; every MDC value is now included, not only
+    the five listed before.
+  - The `inbound_event_log` key is made by cce-common-util's `UuidV7Generator` (the same UUIDv7 the
+    shared tables use) instead of `java-uuid-generator`.
 - Must be released with `cce-common-util` `release-2.1.0`, which carries the same upgrade.
 
 ---

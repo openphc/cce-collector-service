@@ -59,7 +59,7 @@ The **Collector Service** is the event ingestion gateway of the Care Coordinatio
 | JSON | Jackson | 3.x (`tools.jackson`) |
 | Shared library | `cce-common-util` | 2.1.0 (sibling checkout, `includeBuild`) |
 | Metrics | Micrometer + Prometheus | — |
-| Logging | Logback + LogstashEncoder | JSON in production |
+| Logging | Logback + Spring Boot structured logging (Logstash format) | JSON in production |
 
 ## Prerequisites
 
@@ -342,7 +342,7 @@ All properties can be overridden via environment variables:
 | Tomcat threads | 200 (base) | 100 | 200 |
 | Kafka publish timeout | 30s (base) | 30s | 15s |
 | Log level (service) | DEBUG | INFO | INFO |
-| Log format | Console | Console | JSON (LogstashEncoder) |
+| Log format | Console | Console | JSON (Logstash format) |
 | Health details | always | authorized | never |
 | Hibernate SQL | shown | hidden | hidden |
 
@@ -378,7 +378,7 @@ GET /actuator/prometheus
 ### Logging
 
 - **Local/Staging/Test:** Console output with MDC fields (`requestId`, `correlationId`, `cloudEventsId`, `source`, `subject`)
-- **Production:** JSON structured logging via LogstashEncoder
+- **Production:** JSON structured logging in Logstash format, by Spring Boot's own `StructuredLogEncoder`
 
 ## Architecture Decisions
 

@@ -14,7 +14,7 @@ Detailed reference for all Kafka topics, message schemas, publishing contracts, 
 | **Direction** | Produced by Collector, consumed by Matcher Service |
 | **Message Key** | `subject` (patient UPID) — guarantees per-patient ordering. Extracted from FHIR resource: Patient `identifier[]` (matching system URI) or `id`; RelatedPerson `patient` reference; other resources via `subject`/`patient` reference |
 | **Message Value** | CloudEvents JSON (lowercase field names per spec) |
-| **Serialization** | Key: `StringSerializer`, Value: Spring Kafka's `JacksonJsonSerializer` (Jackson 3's defaults: fields sorted A-Z, `time` as an ISO string) |
+| **Serialization** | Key: `StringSerializer`, Value: Spring Kafka's `JacksonJsonSerializer` (Jackson 3's defaults: fields sorted A-Z; `time` is a String and goes out as received) |
 | **Guarantees** | At-least-once delivery (idempotent producer, synchronous publish) |
 | **Ordering** | Per-patient ordering within a partition (key = patient UPID) |
 

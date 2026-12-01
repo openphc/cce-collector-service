@@ -34,9 +34,9 @@ settings. The endpoints and the database tables stay the same. The JSON changes 
   - A request with extra content after the JSON object is rejected with 400.
   - The date setting moved to `spring.jackson.datatype.datetime.write-dates-as-timestamps`, its
     Boot 4 name. Times are still ISO strings.
-- **Kafka**: the producer uses Spring Kafka's own `JacksonJsonSerializer`. The time is written as an
-  ISO string, for example `"2026-04-01T10:30:15.123+02:00"`, where it used to be a number. Consumers
-  read both forms, so messages already on a topic still work.
+- **Kafka**: the producer uses Spring Kafka's own `JacksonJsonSerializer`. The fields of the message
+  are now sorted A-Z. The CloudEvent `time` is a `String`, so it still goes out exactly as the sender
+  wrote it.
 - **Database**: `raw_payload` (a JSON column) is mapped through `JsonColumnConfig` from
   `cce-common-util`. It pins Hibernate to Hibernate 7.4's Jackson 3 mapper. Stored rows read back the
   same.

@@ -24,6 +24,8 @@ same endpoints, the same Kafka messages and the same database rows.
   Collector checks that a payload parses as an R4 resource and that its patient matches the subject;
   it does not run HAPI's profile validator. They were the only source of Jackson 2, so the service now
   has Jackson 3 only. The boot jar drops from 248 MB to 132 MB.
+- **Removed the setting `cce.collector.fhir.strict-validation`** (`CCE_COLLECTOR_FHIR_STRICT_VALIDATION`).
+  No code read it. If a deployment still sets the variable, it has no effect.
 - **Jackson 3** (`tools.jackson`). `spring.jackson.use-jackson2-defaults: true` keeps the JSON this
   service writes exactly as before. The date setting moved to
   `spring.jackson.datatype.datetime.write-dates-as-timestamps`, its Boot 4 name.

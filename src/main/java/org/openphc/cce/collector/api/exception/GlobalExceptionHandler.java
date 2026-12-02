@@ -70,7 +70,7 @@ public class GlobalExceptionHandler {
         log.warn("Payload validation failed (reason={}): {}",
                 ex.getRejectionReason(), ex.getMessage());
         return ResponseEntity
-                .status(HttpStatus.UNPROCESSABLE_ENTITY)
+                .status(HttpStatus.UNPROCESSABLE_CONTENT)
                 .body(ApiError.of("PAYLOAD_VALIDATION_ERROR", ex.getMessage()));
     }
 

@@ -1,6 +1,7 @@
 package org.openphc.cce.collector.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.ObjectMapper;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -54,7 +55,7 @@ class RejectedEventRepublisherTest {
         properties.setBatchSize(10);
         meterRegistry = new SimpleMeterRegistry();
         republisher = new RejectedEventRepublisher(repository, eventIngestionService, rejectionService,
-                properties, new ObjectMapper(), meterRegistry);
+                properties, JsonMapper.builder().build(), meterRegistry);
     }
 
     private InboundEventLog rejectedEvent(String cloudeventsId) {

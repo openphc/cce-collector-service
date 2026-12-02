@@ -18,8 +18,9 @@ spring:
 
   # ---------- Jackson ----------
   jackson:
-    serialization:
-      write-dates-as-timestamps: false
+    datatype:
+      datetime:
+        write-dates-as-timestamps: false
     default-property-inclusion: non_null
 
   # ---------- DataSource (PostgreSQL + HikariCP) ----------
@@ -59,7 +60,7 @@ spring:
     bootstrap-servers: ${SPRING_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
-      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JacksonJsonSerializer
       acks: ${SPRING_KAFKA_PRODUCER_ACKS:all}
       retries: ${SPRING_KAFKA_PRODUCER_RETRIES:3}
       properties:
@@ -101,7 +102,6 @@ cce:
       batch-size: ${CCE_COLLECTOR_REPUBLISH_BATCH_SIZE:500}
     max-payload-size: ${CCE_COLLECTOR_MAX_PAYLOAD_SIZE:1048576}
     fhir:
-      strict-validation: ${CCE_COLLECTOR_FHIR_STRICT_VALIDATION:false}
       patient-identifier-system: ${CCE_COLLECTOR_FHIR_PATIENT_IDENTIFIER_SYSTEM:http://openphc.org/identifier/upid}
   kafka:
     topics:
@@ -121,6 +121,11 @@ cce:
 
 # ---------- Logging ----------
 logging:
+  # JSON log lines (production profile, see logback-spring.xml) carry the service name.
+  structured:
+    json:
+      add:
+        service: ${spring.application.name}
   level:
     root: INFO
     org.openphc.cce.collector: INFO

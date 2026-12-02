@@ -4,8 +4,9 @@
 
   - default/local/staging:  Console output with human-readable pattern,
                             MDC fields included.
-  - production:             JSON structured logging via LogstashEncoder,
-                            MDC fields emitted as top-level JSON keys.
+  - production:             JSON structured logging in Logstash format, written by Spring Boot's
+                            StructuredLogEncoder. MDC fields are top-level JSON keys, and
+                            logging.structured.json.add.service adds the "service" field.
 -->
 <configuration>
 
@@ -23,13 +24,9 @@
 
     <!-- ═══════ JSON appender (production) ═══════ -->
     <appender name="JSON" class="ch.qos.logback.core.ConsoleAppender">
-        <encoder class="net.logstash.logback.encoder.LogstashEncoder">
-            <customFields>{"service":"${APP_NAME}"}</customFields>
-            <includeMdcKeyName>requestId</includeMdcKeyName>
-            <includeMdcKeyName>correlationId</includeMdcKeyName>
-            <includeMdcKeyName>cloudEventsId</includeMdcKeyName>
-            <includeMdcKeyName>source</includeMdcKeyName>
-            <includeMdcKeyName>subject</includeMdcKeyName>
+        <encoder class="org.springframework.boot.logging.logback.StructuredLogEncoder">
+            <format>logstash</format>
+            <charset>UTF-8</charset>
         </encoder>
     </appender>
 

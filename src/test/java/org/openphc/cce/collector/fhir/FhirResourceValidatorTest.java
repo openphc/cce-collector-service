@@ -1,8 +1,9 @@
 package org.openphc.cce.collector.fhir;
 
+import tools.jackson.databind.json.JsonMapper;
 import ca.uhn.fhir.context.FhirContext;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import org.hl7.fhir.r4.model.Encounter;
 import org.hl7.fhir.r4.model.Observation;
 import org.hl7.fhir.r4.model.Condition;
@@ -28,7 +29,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class FhirResourceValidatorTest {
 
     private static FhirResourceValidator validator;
-    private static final ObjectMapper mapper = new ObjectMapper();
+    private static final ObjectMapper mapper = JsonMapper.builder().build();
 
     @BeforeAll
     static void setup() {

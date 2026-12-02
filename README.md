@@ -51,20 +51,21 @@ The **Collector Service** is the event ingestion gateway of the Care Coordinatio
 | Concern | Technology | Version |
 |---------|------------|---------|
 | Language | Java | 21 (LTS) |
-| Framework | Spring Boot | 3.4.x |
-| Build tool | Gradle | 8.x |
+| Framework | Spring Boot | 4.2.x |
+| Build tool | Gradle | 9.x |
 | Database | PostgreSQL | 16+ |
 | Message broker | Apache Kafka | 3.7+ (KRaft mode) |
-| FHIR library | HAPI FHIR | 7.4.0 |
-| Shared library | `cce-common-util` | 2.0.0 (sibling checkout, `includeBuild`) |
+| FHIR library | HAPI FHIR | 9.0.0 |
+| JSON | Jackson | 3.x (`tools.jackson`) |
+| Shared library | `cce-common-util` | 2.1.0 (sibling checkout, `includeBuild`) |
 | Metrics | Micrometer + Prometheus | — |
-| Logging | Logback + LogstashEncoder | JSON in production |
+| Logging | Logback + Spring Boot structured logging (Logstash format) | JSON in production |
 
 ## Prerequisites
 
 - **Java 21** (Eclipse Temurin recommended)
 - **Docker** and **Docker Compose** (for local infrastructure)
-- **Gradle 8.x** (wrapper included — no global install needed)
+- **Gradle 9.x** (wrapper included — no global install needed)
 - **`cce-common-util`** checked out as a sibling directory — wired in via `includeBuild`, so there is
   nothing to publish or install; a change there is picked up on the next build
 
@@ -297,7 +298,6 @@ SELECT * FROM inbound_event_log WHERE id = '<uuid>';
 | `spring.kafka.producer.retries` | `3` | Kafka producer retry count |
 | `cce.collector.dedup.lookback-days` | `30` | Deduplication lookback window (days) |
 | `cce.collector.max-payload-size` | `1048576` | Max payload size in bytes (1 MB) |
-| `cce.collector.fhir.strict-validation` | `false` | FHIR strict validation mode |
 | `cce.kafka.topics.inbound-events` | `cce.events.inbound` | Kafka inbound topic name — bound by cce-common-util's `KafkaTopicProperties`, the same key the Matcher Service reads |
 | `cce.kafka.publish-timeout-seconds` | `10` | Kafka synchronous publish timeout |
 | `cce.kafka.topic-config.partitions` | `25` | Inbound topic partition count |
@@ -342,7 +342,7 @@ All properties can be overridden via environment variables:
 | Tomcat threads | 200 (base) | 100 | 200 |
 | Kafka publish timeout | 30s (base) | 30s | 15s |
 | Log level (service) | DEBUG | INFO | INFO |
-| Log format | Console | Console | JSON (LogstashEncoder) |
+| Log format | Console | Console | JSON (Logstash format) |
 | Health details | always | authorized | never |
 | Hibernate SQL | shown | hidden | hidden |
 
@@ -378,7 +378,7 @@ GET /actuator/prometheus
 ### Logging
 
 - **Local/Staging/Test:** Console output with MDC fields (`requestId`, `correlationId`, `cloudEventsId`, `source`, `subject`)
-- **Production:** JSON structured logging via LogstashEncoder
+- **Production:** JSON structured logging in Logstash format, by Spring Boot's own `StructuredLogEncoder`
 
 ## Architecture Decisions
 

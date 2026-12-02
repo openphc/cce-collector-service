@@ -8,6 +8,50 @@
 
 ---
 
+## Unreleased — Spring Boot 4.2, HAPI FHIR 9.0.0 and Jackson 3
+
+**Branch:** `release-2.1.0`
+
+### Summary
+
+The service moves to Spring Boot 4.2.0, HAPI FHIR 9.0.0 and Jackson 3, with Jackson 3's default JSON
+settings. The endpoints and the database tables stay the same. The JSON changes a little; see
+"JSON with Jackson 3's defaults" below.
+
+- **Spring Boot 4.2.0** (Spring Framework 7.1, Hibernate 7.4, Spring Kafka 4.2). The web, Kafka and
+  Flyway dependencies use Boot 4's starters (`spring-boot-starter-webmvc`, `-kafka`, `-flyway`).
+- **HAPI FHIR 9.0.0** to parse FHIR R4 payloads.
+- **Removed `hapi-fhir-validation` and `hapi-fhir-validation-resources-r4`.** Nothing used them: the
+  Collector checks that a payload parses as an R4 resource and that its patient matches the subject;
+  it does not run HAPI's profile validator. They were the only source of Jackson 2, so the service now
+  has Jackson 3 only. The boot jar drops from 248 MB to 132 MB.
+- **Removed the setting `cce.collector.fhir.strict-validation`** (`CCE_COLLECTOR_FHIR_STRICT_VALIDATION`).
+  No code read it. If a deployment still sets the variable, it has no effect.
+- **JSON with Jackson 3's defaults** (`tools.jackson`). What changes:
+  - Fields in a JSON response or Kafka message are sorted A-Z.
+  - A request that sends `null` for a number or true/false field is rejected with 400. Before, it
+    became `0` or `false`.
+  - A request with extra content after the JSON object is rejected with 400.
+  - The date setting moved to `spring.jackson.datatype.datetime.write-dates-as-timestamps`, its
+    Boot 4 name. Times are still ISO strings.
+- **Kafka**: the producer uses Spring Kafka's own `JacksonJsonSerializer`. The fields of the message
+  are now sorted A-Z. The CloudEvent `time` is a `String`, so it still goes out exactly as the sender
+  wrote it.
+- **Database**: `raw_payload` (a JSON column) uses Hibernate 7.4's Jackson 3 mapper. Hibernate picks
+  it by itself: the service has no Jackson 2 on its classpath, in the app or in the tests. Stored rows
+  read back the same.
+- **Other upgrades**: Gradle 9.9.3, SonarQube Gradle plugin 7.6. `jackson-datatype-jsr310` is gone:
+  Jackson 3 handles `java.time` itself.
+- **Fewer libraries**:
+  - JSON logs are written by Spring Boot's own structured logging (Logstash format) instead of
+    `logstash-logback-encoder`. The fields are the same; every MDC value is now included, not only
+    the five listed before.
+  - The `inbound_event_log` key is made by cce-common-util's `UuidV7Generator` (the same UUIDv7 the
+    shared tables use) instead of `java-uuid-generator`.
+- Must be released with `cce-common-util` `release-2.1.0`, which carries the same upgrade.
+
+---
+
 ## Unreleased — `facilityname` CloudEvents extension attribute
 
 **Branch:** `release-2.0.0`

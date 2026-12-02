@@ -62,7 +62,7 @@ class GlobalExceptionHandlerTest {
 
             ResponseEntity<ApiError> response = handler.handlePayloadValidation(ex);
 
-            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
             assertThat(response.getBody()).isNotNull();
             assertThat(response.getBody().error().code()).isEqualTo("PAYLOAD_VALIDATION_ERROR");
             assertThat(response.getBody().error().message()).contains("Missing resourceType");
@@ -77,7 +77,7 @@ class GlobalExceptionHandlerTest {
 
             ResponseEntity<ApiError> response = handler.handlePayloadValidation(ex);
 
-            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
             assertThat(response.getBody().error().message())
                     .contains("Unsupported content type");
         }

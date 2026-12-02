@@ -1,6 +1,7 @@
 package org.openphc.cce.collector.config;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.ObjectMapper;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -61,7 +62,7 @@ class MetricsInstrumentationTest {
 
     private SimpleMeterRegistry meterRegistry;
     private EventIngestionService service;
-    private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final ObjectMapper MAPPER = JsonMapper.builder().build();
     private static final UUID EVENT_ID = UUID.randomUUID();
 
     @BeforeEach

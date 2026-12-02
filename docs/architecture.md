@@ -63,16 +63,17 @@ It receives clinical events from external EHR/RHIE systems (via openHIM mediator
 | Concern | Technology | Version |
 |---------|------------|---------|
 | Language | Java | 21 (LTS) |
-| Framework | Spring Boot | 3.4.x |
+| Framework | Spring Boot | 4.2.x |
 | Build tool | Gradle | 8.x |
 | Database | PostgreSQL | 16+ |
 | Message broker | Apache Kafka | 3.7+ (KRaft mode) |
-| FHIR library | HAPI FHIR | 7.4.0 |
+| FHIR library | HAPI FHIR | 9.0.0 |
+| JSON | Jackson | 3.x (`tools.jackson`), Jackson 3's defaults |
 | DB access | Spring Data JPA + Hibernate | (Spring Boot managed) |
 | DB migration | Flyway | (Spring Boot managed) |
 | Connection pool | HikariCP | (Spring Boot default) |
 | Observability | Micrometer + Prometheus | (Spring Boot managed) |
-| Testing | JUnit 5, Testcontainers, MockMvc | |
+| Testing | JUnit 6, Testcontainers, MockMvc | |
 
 ## 5. Package Structure
 

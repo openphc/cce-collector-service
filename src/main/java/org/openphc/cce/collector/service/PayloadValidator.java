@@ -1,6 +1,6 @@
 package org.openphc.cce.collector.service;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import org.openphc.cce.collector.api.dto.EventIngestionRequest;

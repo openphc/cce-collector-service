@@ -1,6 +1,7 @@
 package org.openphc.cce.collector.kafka;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.ObjectMapper;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.clients.producer.RecordMetadata;
@@ -46,7 +47,7 @@ class InboundEventProducerTest {
 
     private static final String TOPIC = "cce.events.inbound";
     private static final int TIMEOUT_SECONDS = 30;
-    private static final ObjectMapper mapper = new ObjectMapper();
+    private static final ObjectMapper mapper = JsonMapper.builder().build();
 
     @Mock
     private KafkaTemplate<String, EventIngestionRequest> kafkaTemplate;

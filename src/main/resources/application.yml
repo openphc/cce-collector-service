@@ -45,11 +45,6 @@ spring:
     open-in-view: false
     properties:
       hibernate:
-        # JSON columns (JsonNode fields) use Hibernate's Jackson 3 mapper. Without this line, Hibernate
-        # picks its Jackson 2 mapper whenever Jackson 2 is on the classpath (the embedded Kafka broker
-        # in the tests brings it), and that mapper cannot read or write Jackson 3's JsonNode.
-        type:
-          json_format_mapper: jackson3
         dialect: org.hibernate.dialect.PostgreSQLDialect
         jdbc:
           time_zone: UTC

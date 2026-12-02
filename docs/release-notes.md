@@ -37,8 +37,8 @@ settings. The endpoints and the database tables stay the same. The JSON changes 
 - **Kafka**: the producer uses Spring Kafka's own `JacksonJsonSerializer`. The fields of the message
   are now sorted A-Z. The CloudEvent `time` is a `String`, so it still goes out exactly as the sender
   wrote it.
-- **Database**: `raw_payload` (a JSON column) uses Hibernate 7.4's Jackson 3 mapper, set in
-  `application.yml` (`spring.jpa.properties.hibernate.type.json_format_mapper: jackson3`). Stored rows
+- **Database**: `raw_payload` (a JSON column) uses Hibernate 7.4's Jackson 3 mapper. Hibernate picks
+  it by itself: the service has no Jackson 2 on its classpath, in the app or in the tests. Stored rows
   read back the same.
 - **Other upgrades**: Gradle 9.9.3, SonarQube Gradle plugin 7.6. `jackson-datatype-jsr310` is gone:
   Jackson 3 handles `java.time` itself.

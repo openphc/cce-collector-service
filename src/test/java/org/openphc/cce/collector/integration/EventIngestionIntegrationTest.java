@@ -923,4 +923,52 @@ class EventIngestionIntegrationTest extends AbstractIntegrationTest {
                     .andExpect(jsonPath("$.error").doesNotExist());
         }
     }
+
+    // ═══════════════════════════════════════════════════════════════
+    // 7. Malformed requests are client errors, not server errors
+    // ═══════════════════════════════════════════════════════════════
+
+    @Nested
+    @DisplayName("Malformed requests")
+    class MalformedRequests {
+
+        @Test
+        @DisplayName("A body that is not JSON → 400 MALFORMED_REQUEST, nothing stored or published")
+        void bodyThatIsNotJson_returns400() throws Exception {
+            mockMvc.perform(post(EVENTS_URL).contentType(JSON).content("{not json"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error.code").value("MALFORMED_REQUEST"))
+                    .andExpect(jsonPath("$.error.message").isNotEmpty());
+
+            assertThat(inboundEventRepository.count()).isZero();
+            verifyNoInteractions(inboundEventProducer);
+        }
+
+        @Test
+        @DisplayName("An empty body → 400 MALFORMED_REQUEST")
+        void emptyBody_returns400() throws Exception {
+            mockMvc.perform(post(EVENTS_URL).contentType(JSON).content(""))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error.code").value("MALFORMED_REQUEST"));
+        }
+
+        @Test
+        @DisplayName("A body sent as text/plain → 415 UNSUPPORTED_MEDIA_TYPE")
+        void textPlainBody_returns415() throws Exception {
+            mockMvc.perform(post(EVENTS_URL).contentType(MediaType.TEXT_PLAIN).content(validFhirEncounterJson()))
+                    .andExpect(status().isUnsupportedMediaType())
+                    .andExpect(jsonPath("$.error.code").value("UNSUPPORTED_MEDIA_TYPE"));
+
+            assertThat(inboundEventRepository.count()).isZero();
+            verifyNoInteractions(inboundEventProducer);
+        }
+
+        @Test
+        @DisplayName("GET /v1/events → 405, not 500")
+        void getEvents_returns405() throws Exception {
+            mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(EVENTS_URL))
+                    .andExpect(status().isMethodNotAllowed())
+                    .andExpect(jsonPath("$.error.code").value("METHOD_NOT_ALLOWED"));
+        }
+    }
 }

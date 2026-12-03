@@ -8,7 +8,12 @@ import org.openphc.cce.collector.api.dto.ApiError;
 import org.openphc.cce.collector.api.dto.ApiResponse;
 import org.openphc.cce.collector.domain.model.enums.RejectionReason;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.mock.http.MockHttpInputMessage;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 
 import java.util.List;
 import java.util.UUID;
@@ -47,6 +52,53 @@ class GlobalExceptionHandlerTest {
             assertThat(response.getBody().error().code()).isEqualTo("VALIDATION_ERROR");
             assertThat(response.getBody().error().message()).contains("id is required");
             assertThat(response.getBody().error().message()).contains("source is required");
+        }
+    }
+
+    @Nested
+    @DisplayName("Malformed request → 4xx, not 500")
+    class MalformedRequest {
+
+        @Test
+        @DisplayName("An unreadable body returns 400 MALFORMED_REQUEST without echoing the parser message")
+        void unreadableBodyReturns400() {
+            var ex = new HttpMessageNotReadableException("JSON parse error: Unexpected character ('n')",
+                    new MockHttpInputMessage(new byte[0]));
+
+            ResponseEntity<ApiError> response = handler.handleNotReadable(ex);
+
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+            assertThat(response.getBody()).isNotNull();
+            assertThat(response.getBody().error().code()).isEqualTo("MALFORMED_REQUEST");
+            assertThat(response.getBody().error().message()).doesNotContain("Unexpected character");
+        }
+
+        @Test
+        @DisplayName("An unsupported Content-Type returns 415 with the supported types in Accept")
+        void unsupportedMediaTypeReturns415() {
+            var ex = new HttpMediaTypeNotSupportedException(MediaType.TEXT_PLAIN,
+                    List.of(MediaType.APPLICATION_JSON));
+
+            ResponseEntity<ApiError> response = handler.handleMediaTypeNotSupported(ex);
+
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNSUPPORTED_MEDIA_TYPE);
+            assertThat(response.getHeaders().getAccept()).containsExactly(MediaType.APPLICATION_JSON);
+            assertThat(response.getBody()).isNotNull();
+            assertThat(response.getBody().error().code()).isEqualTo("UNSUPPORTED_MEDIA_TYPE");
+            assertThat(response.getBody().error().message()).contains("text/plain");
+        }
+
+        @Test
+        @DisplayName("Other Spring MVC client errors keep their own status (405 with Allow)")
+        void springClientErrorKeepsItsStatus() {
+            var ex = new HttpRequestMethodNotSupportedException("GET", List.of("POST"));
+
+            ResponseEntity<ApiError> response = handler.handleGeneral(ex);
+
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.METHOD_NOT_ALLOWED);
+            assertThat(response.getHeaders().getAllow()).isNotEmpty();
+            assertThat(response.getBody()).isNotNull();
+            assertThat(response.getBody().error().code()).isEqualTo("METHOD_NOT_ALLOWED");
         }
     }
 

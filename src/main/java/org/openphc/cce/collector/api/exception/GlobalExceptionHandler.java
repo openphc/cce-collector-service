@@ -4,8 +4,13 @@ import lombok.extern.slf4j.Slf4j;
 import org.openphc.cce.collector.api.dto.ApiError;
 import org.openphc.cce.collector.api.dto.ApiResponse;
 import org.openphc.cce.collector.api.dto.EventIngestionResponse;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.ErrorResponse;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -24,9 +29,12 @@ import java.util.stream.Collectors;
  *   <tr><th>Exception</th><th>Status</th><th>Envelope</th></tr>
  *   <tr><td>{@link CloudEventValidationException}</td><td>400</td><td>ApiError</td></tr>
  *   <tr><td>{@link MethodArgumentNotValidException}</td><td>400</td><td>ApiError</td></tr>
+ *   <tr><td>{@link HttpMessageNotReadableException}</td><td>400</td><td>ApiError</td></tr>
+ *   <tr><td>{@link HttpMediaTypeNotSupportedException}</td><td>415</td><td>ApiError</td></tr>
  *   <tr><td>{@link PayloadValidationException}</td><td>422</td><td>ApiError</td></tr>
  *   <tr><td>{@link DuplicateEventException}</td><td>200</td><td>ApiResponse</td></tr>
  *   <tr><td>{@link KafkaPublishException}</td><td>500</td><td>ApiError</td></tr>
+ *   <tr><td>other Spring MVC {@link ErrorResponse} (405, 406, 404, ...)</td><td>its own status</td><td>ApiError</td></tr>
  *   <tr><td>{@link Exception}</td><td>500</td><td>ApiError</td></tr>
  * </table>
  */
@@ -60,6 +68,42 @@ public class GlobalExceptionHandler {
         return ResponseEntity
                 .status(HttpStatus.BAD_REQUEST)
                 .body(ApiError.of("VALIDATION_ERROR", message));
+    }
+
+    /**
+     * A body that is empty or is not JSON (or does not bind to the request) → 400 Bad Request.
+     *
+     * <p>Spring raises this before the controller runs. Without its own handler it fell through to the
+     * catch-all below and a caller's mistake was answered as a server error. The parser's message is
+     * not echoed: it names internal classes and may quote the payload.</p>
+     */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ApiError> handleNotReadable(HttpMessageNotReadableException ex) {
+        log.warn("Unreadable request body: {}", ex.getMessage());
+        return ResponseEntity
+                .status(HttpStatus.BAD_REQUEST)
+                .body(ApiError.of("MALFORMED_REQUEST",
+                        "Request body is missing or is not a valid JSON CloudEvent"));
+    }
+
+    /**
+     * A {@code Content-Type} the endpoint does not read (e.g. {@code text/plain}) → 415 Unsupported
+     * Media Type, with an {@code Accept} header naming the types it does read.
+     */
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    public ResponseEntity<ApiError> handleMediaTypeNotSupported(HttpMediaTypeNotSupportedException ex) {
+        log.warn("Unsupported request content type: {}", ex.getContentType());
+        HttpHeaders headers = new HttpHeaders();
+        if (!ex.getSupportedMediaTypes().isEmpty()) {
+            headers.setAccept(ex.getSupportedMediaTypes());
+        }
+        String received = ex.getContentType() == null ? "none" : ex.getContentType().toString();
+        return ResponseEntity
+                .status(HttpStatus.UNSUPPORTED_MEDIA_TYPE)
+                .headers(headers)
+                .body(ApiError.of("UNSUPPORTED_MEDIA_TYPE",
+                        "Content-Type '" + received + "' is not supported; send "
+                                + MediaType.APPLICATION_JSON_VALUE));
     }
 
     /**
@@ -114,6 +158,16 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiError> handleGeneral(Exception ex) {
+        // Spring MVC's own request errors (wrong method, unknown path, missing parameter, ...) carry
+        // their status; keep it rather than reporting the caller's mistake as a server error.
+        if (ex instanceof ErrorResponse errorResponse && errorResponse.getStatusCode().is4xxClientError()) {
+            HttpStatus status = HttpStatus.valueOf(errorResponse.getStatusCode().value());
+            log.warn("Request rejected ({}): {}", status.value(), ex.getMessage());
+            return ResponseEntity
+                    .status(status)
+                    .headers(errorResponse.getHeaders())
+                    .body(ApiError.of(status.name(), status.getReasonPhrase()));
+        }
         log.error("Unexpected error during event processing: {}", ex.getMessage(), ex);
         return ResponseEntity
                 .status(HttpStatus.INTERNAL_SERVER_ERROR)

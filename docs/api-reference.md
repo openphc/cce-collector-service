@@ -169,6 +169,8 @@ Wraps an `EventIngestionResponse` payload in a standard `{"data": ...}` envelope
 | Code | HTTP Status | Description |
 |------|-------------|-------------|
 | `VALIDATION_ERROR` | 400 | CloudEvents envelope validation failed |
+| `MALFORMED_REQUEST` | 400 | Request body is empty or is not valid JSON |
+| `UNSUPPORTED_MEDIA_TYPE` | 415 | `Content-Type` is not JSON (e.g. `text/plain`); the `Accept` response header lists what is read |
 | `PAYLOAD_VALIDATION_ERROR` | 422 | FHIR payload failed structural validation |
 | `DUPLICATE_EVENT` | 200 | Event already received (idempotent) |
 | `KAFKA_PUBLISH_FAILURE` | 500 | Failed to publish to Kafka — source system should retry |

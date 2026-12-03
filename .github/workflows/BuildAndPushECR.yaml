@@ -2,9 +2,9 @@ name: Java CI and GHCR Push
 
 on:
   push:
-    # Each release line that is deployed. Listed by name, not release-*, so an older line such as
-    # release-1.0.0 does not start building and deploying again.
-    branches: [ "release-2.0.0", "release-2.1.0" ]
+    # This copy of the workflow builds release-2.1.0 only. Every release line builds from its own copy, so
+    # release-2.0.0 keeps tagging v1, v2, ... and latest from its branch.
+    branches: [ "release-2.1.0" ]
   workflow_dispatch:
 
 permissions:
@@ -13,8 +13,10 @@ permissions:
 
 env:
   IMAGE_URI: ghcr.io/${{ github.repository }}
-  # Incremental release tags: v1, v2, v3, ... (one new tag per successful build)
-  VERSION_TAG_PREFIX: v
+  # Branch-scoped incremental release tags: release-2.1.0-v1, release-2.1.0-v2, ... and release-2.1.0-latest,
+  # so this line's images never overwrite the vN / latest of release-2.0.0 (both lines used to share one series).
+  VERSION_TAG_PREFIX: release-2.1.0-v
+  LATEST_TAG: release-2.1.0-latest
 
 jobs:
   build:
@@ -93,8 +95,8 @@ jobs:
         docker build -f cce-collector-service/Dockerfile \
           -t ${IMAGE_URI}:${{ steps.version.outputs.version_tag }} .
 
-    - name: Tag image as latest
-      run: docker tag ${IMAGE_URI}:${{ steps.version.outputs.version_tag }} ${IMAGE_URI}:latest
+    - name: Tag image as branch latest
+      run: docker tag ${IMAGE_URI}:${{ steps.version.outputs.version_tag }} ${IMAGE_URI}:${LATEST_TAG}
 
     - name: Log in to GitHub Container Registry
       uses: docker/login-action@v3
@@ -103,18 +105,18 @@ jobs:
         username: ${{ github.repository_owner }}
         password: ${{ secrets.GITHUB_TOKEN }}
 
-    - name: Push version and latest to GHCR
+    - name: Push version and branch latest to GHCR
       run: |
         VERSION_TAG="${{ steps.version.outputs.version_tag }}"
         docker push ${IMAGE_URI}:${VERSION_TAG}
-        docker push ${IMAGE_URI}:latest
+        docker push ${IMAGE_URI}:${LATEST_TAG}
 
   trigger-deploy:
     needs: build
     runs-on: ubuntu-latest
     if: >-
       github.event_name == 'push' && success() &&
-      (github.ref == 'refs/heads/release-2.0.0' || github.ref == 'refs/heads/release-2.1.0')
+      github.ref == 'refs/heads/release-2.1.0'
     env:
       GH_TOKEN: ${{ secrets.CROSS_REPO_TOKEN }}
     steps:
@@ -125,6 +127,6 @@ jobs:
             --input - <<'JSON'
           {
             "ref": "main",
-            "inputs": { "target_env": "dev" }
+            "inputs": { "target_env": "dev", "service": "${{ github.event.repository.name }}" }
           }
           JSON

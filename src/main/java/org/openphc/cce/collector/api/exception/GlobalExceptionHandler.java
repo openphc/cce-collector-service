@@ -15,6 +15,9 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
+import java.io.CharConversionException;
+import java.io.IOException;
+import java.nio.charset.CharacterCodingException;
 import java.util.stream.Collectors;
 
 /**
@@ -29,7 +32,8 @@ import java.util.stream.Collectors;
  *   <tr><th>Exception</th><th>Status</th><th>Envelope</th></tr>
  *   <tr><td>{@link CloudEventValidationException}</td><td>400</td><td>ApiError</td></tr>
  *   <tr><td>{@link MethodArgumentNotValidException}</td><td>400</td><td>ApiError</td></tr>
- *   <tr><td>{@link HttpMessageNotReadableException}</td><td>400</td><td>ApiError</td></tr>
+ *   <tr><td>{@link HttpMessageNotReadableException}, body cut off or timed out</td><td>408</td><td>ApiError</td></tr>
+ *   <tr><td>{@link HttpMessageNotReadableException}, body empty or not JSON</td><td>400</td><td>ApiError</td></tr>
  *   <tr><td>{@link HttpMediaTypeNotSupportedException}</td><td>415</td><td>ApiError</td></tr>
  *   <tr><td>{@link PayloadValidationException}</td><td>422</td><td>ApiError</td></tr>
  *   <tr><td>{@link DuplicateEventException}</td><td>200</td><td>ApiResponse</td></tr>
@@ -71,14 +75,71 @@ public class GlobalExceptionHandler {
     }
 
     /**
+     * Spring could not read the request body. Two different causes reach this one handler:
+     * <ul>
+     *   <li>the body did not arrive in full (the link was cut or timed out) → 408, so the sender retries;</li>
+     *   <li>the body arrived but is empty or is not JSON → 400, because sending it again cannot help.</li>
+     * </ul>
+     */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ApiError> handleNotReadable(HttpMessageNotReadableException ex) {
+        if (bodyDidNotArriveInFull(ex)) {
+            return requestBodyIncomplete(ex);
+        }
+        return malformedRequest(ex);
+    }
+
+    /**
+     * Did reading the body fail on the network rather than on its content?
+     *
+     * <p>A network failure shows up as an {@link IOException} in the cause chain:</p>
+     * <ul>
+     *   <li>Jackson 3 wraps it in {@code JacksonIOException}, and Spring reports that as
+     *       "JSON parse error: Read timed out".</li>
+     *   <li>Spring wraps a failure outside Jackson (for example on the first byte) as
+     *       "I/O error while reading input message".</li>
+     * </ul>
+     *
+     * <p>Jackson 3 parse and mapping errors are not {@code IOException}s, so they do not match.
+     * A bad character encoding is an {@code IOException} too, but it is a content error.</p>
+     */
+    private static boolean bodyDidNotArriveInFull(HttpMessageNotReadableException ex) {
+        for (Throwable cause = ex.getCause(); cause != null; cause = cause.getCause()) {
+            if (cause instanceof IOException) {
+                return !isBadCharacterEncoding(cause);
+            }
+        }
+        return false;
+    }
+
+    /** Bytes that are not valid in the body's character set. The body is wrong, not the link. */
+    private static boolean isBadCharacterEncoding(Throwable ioFailure) {
+        return ioFailure instanceof CharConversionException || ioFailure instanceof CharacterCodingException;
+    }
+
+    /**
+     * The body did not arrive in full → 408 Request Timeout.
+     *
+     * <p>HTTP defines 408 as "the server did not receive a complete request in time". Source systems
+     * retry a 408, so the event is not lost. The connection is closed, because its state is unknown.</p>
+     */
+    private ResponseEntity<ApiError> requestBodyIncomplete(HttpMessageNotReadableException ex) {
+        log.warn("Request body did not arrive in full: {}", ex.getMessage());
+        return ResponseEntity
+                .status(HttpStatus.REQUEST_TIMEOUT)
+                .header(HttpHeaders.CONNECTION, "close")
+                .body(ApiError.of("REQUEST_BODY_INCOMPLETE",
+                        "Request body did not arrive in full. Please retry."));
+    }
+
+    /**
      * A body that is empty or is not JSON (or does not bind to the request) → 400 Bad Request.
      *
      * <p>Spring raises this before the controller runs. Without its own handler it fell through to the
      * catch-all below and a caller's mistake was answered as a server error. The parser's message is
      * not echoed: it names internal classes and may quote the payload.</p>
      */
-    @ExceptionHandler(HttpMessageNotReadableException.class)
-    public ResponseEntity<ApiError> handleNotReadable(HttpMessageNotReadableException ex) {
+    private ResponseEntity<ApiError> malformedRequest(HttpMessageNotReadableException ex) {
         log.warn("Unreadable request body: {}", ex.getMessage());
         return ResponseEntity
                 .status(HttpStatus.BAD_REQUEST)
@@ -103,7 +164,8 @@ public class GlobalExceptionHandler {
                 .headers(headers)
                 .body(ApiError.of("UNSUPPORTED_MEDIA_TYPE",
                         "Content-Type '" + received + "' is not supported; send "
-                                + MediaType.APPLICATION_JSON_VALUE));
+                                + MediaType.APPLICATION_JSON_VALUE + " or an application/*+json type,"
+                                + " for example application/cloudevents+json"));
     }
 
     /**

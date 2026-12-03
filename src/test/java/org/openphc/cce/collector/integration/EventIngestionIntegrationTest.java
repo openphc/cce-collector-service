@@ -3,6 +3,9 @@ package org.openphc.cce.collector.integration;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
+import jakarta.servlet.ReadListener;
+import jakarta.servlet.ServletContext;
+import jakarta.servlet.ServletInputStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -14,8 +17,14 @@ import org.openphc.cce.collector.domain.model.InboundEventLog;
 import org.openphc.cce.collector.domain.model.enums.InboundStatus;
 import org.openphc.cce.collector.service.RejectedEventRepublisher;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.test.web.servlet.request.AbstractMockHttpServletRequestBuilder;
 
+import java.io.IOException;
+import java.net.SocketTimeoutException;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
 
@@ -953,6 +962,18 @@ class EventIngestionIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
+        @DisplayName("A body cut off by a read timeout → 408 REQUEST_BODY_INCOMPLETE, so the sender retries")
+        void bodyCutOffByReadTimeout_returns408() throws Exception {
+            mockMvc.perform(new PostWithBodyThatTimesOut(EVENTS_URL, "{\"specversion\":\"1.0\",\"id\":\"evt-"))
+                    .andExpect(status().isRequestTimeout())
+                    .andExpect(header().string("Connection", "close"))
+                    .andExpect(jsonPath("$.error.code").value("REQUEST_BODY_INCOMPLETE"));
+
+            assertThat(inboundEventRepository.count()).isZero();
+            verifyNoInteractions(inboundEventProducer);
+        }
+
+        @Test
         @DisplayName("A body sent as text/plain → 415 UNSUPPORTED_MEDIA_TYPE")
         void textPlainBody_returns415() throws Exception {
             mockMvc.perform(post(EVENTS_URL).contentType(MediaType.TEXT_PLAIN).content(validFhirEncounterJson()))
@@ -969,6 +990,58 @@ class EventIngestionIntegrationTest extends AbstractIntegrationTest {
             mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(EVENTS_URL))
                     .andExpect(status().isMethodNotAllowed())
                     .andExpect(jsonPath("$.error.code").value("METHOD_NOT_ALLOWED"));
+        }
+    }
+
+    /**
+     * A JSON POST whose body stream sends {@code start}, then fails with "Read timed out", as a body on
+     * a slow link does when the server's read timeout fires.
+     */
+    private static final class PostWithBodyThatTimesOut
+            extends AbstractMockHttpServletRequestBuilder<PostWithBodyThatTimesOut> {
+
+        private final byte[] start;
+
+        PostWithBodyThatTimesOut(String url, String start) {
+            super(HttpMethod.POST);
+            this.start = start.getBytes(StandardCharsets.UTF_8);
+            uri(url);
+            contentType(JSON);
+        }
+
+        @Override
+        protected MockHttpServletRequest createServletRequest(ServletContext servletContext) {
+            return new MockHttpServletRequest(servletContext) {
+                @Override
+                public ServletInputStream getInputStream() {
+                    return new ServletInputStream() {
+                        private int next;
+
+                        @Override
+                        public int read() throws IOException {
+                            if (next < start.length) {
+                                return start[next++];
+                            }
+                            throw new SocketTimeoutException("Read timed out");
+                        }
+
+                        @Override
+                        public boolean isFinished() {
+                            return false;
+                        }
+
+                        @Override
+                        public boolean isReady() {
+                            return true;
+                        }
+
+                        @Override
+                        public void setReadListener(ReadListener readListener) {
+                            throw new UnsupportedOperationException();
+                        }
+                    };
+                }
+            };
         }
     }
 }

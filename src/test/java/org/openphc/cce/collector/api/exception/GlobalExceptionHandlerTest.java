@@ -6,15 +6,25 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.openphc.cce.collector.api.dto.ApiError;
 import org.openphc.cce.collector.api.dto.ApiResponse;
+import org.openphc.cce.collector.api.dto.EventIngestionRequest;
 import org.openphc.cce.collector.domain.model.enums.RejectionReason;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.mock.http.MockHttpInputMessage;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 
+import tools.jackson.core.exc.JacksonIOException;
+
+import java.io.ByteArrayInputStream;
+import java.io.CharConversionException;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.SocketTimeoutException;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
 
@@ -74,6 +84,58 @@ class GlobalExceptionHandlerTest {
         }
 
         @Test
+        @DisplayName("Malformed JSON read by the real converter still returns 400 MALFORMED_REQUEST")
+        void malformedJsonFromTheConverterReturns400() {
+            var ex = readWithTheRealConverter(new ByteArrayInputStream("{not json".getBytes(StandardCharsets.UTF_8)));
+
+            ResponseEntity<ApiError> response = handler.handleNotReadable(ex);
+
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+            assertThat(response.getBody().error().code()).isEqualTo("MALFORMED_REQUEST");
+        }
+
+        @Test
+        @DisplayName("A body stream that times out mid-body returns 408 REQUEST_BODY_INCOMPLETE, so the sender retries")
+        void readTimeoutInsideJacksonReturns408() {
+            // Jackson 3 wraps the stream's IOException in JacksonIOException; Spring reports it as "JSON parse error".
+            var ex = readWithTheRealConverter(bodyThatTimesOutAfter("{\"specversion\":\"1.0\","));
+            assertThat(ex.getMessage()).startsWith("JSON parse error");
+
+            ResponseEntity<ApiError> response = handler.handleNotReadable(ex);
+
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.REQUEST_TIMEOUT);
+            assertThat(response.getHeaders().getConnection()).containsExactly("close");
+            assertThat(response.getBody()).isNotNull();
+            assertThat(response.getBody().error().code()).isEqualTo("REQUEST_BODY_INCOMPLETE");
+            assertThat(response.getBody().error().message()).doesNotContain("Read timed out");
+        }
+
+        @Test
+        @DisplayName("A read timeout Spring wraps outside Jackson also returns 408")
+        void readTimeoutOutsideJacksonReturns408() {
+            var ex = new HttpMessageNotReadableException("I/O error while reading input message",
+                    new SocketTimeoutException("Read timed out"), new MockHttpInputMessage(new byte[0]));
+
+            ResponseEntity<ApiError> response = handler.handleNotReadable(ex);
+
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.REQUEST_TIMEOUT);
+            assertThat(response.getBody().error().code()).isEqualTo("REQUEST_BODY_INCOMPLETE");
+        }
+
+        @Test
+        @DisplayName("A bad character encoding is a content error: 400, not 408")
+        void badCharacterEncodingReturns400() {
+            var ex = new HttpMessageNotReadableException("JSON parse error: Invalid UTF-32 character",
+                    JacksonIOException.construct(new CharConversionException("Invalid UTF-32 character")),
+                    new MockHttpInputMessage(new byte[0]));
+
+            ResponseEntity<ApiError> response = handler.handleNotReadable(ex);
+
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+            assertThat(response.getBody().error().code()).isEqualTo("MALFORMED_REQUEST");
+        }
+
+        @Test
         @DisplayName("An unsupported Content-Type returns 415 with the supported types in Accept")
         void unsupportedMediaTypeReturns415() {
             var ex = new HttpMediaTypeNotSupportedException(MediaType.TEXT_PLAIN,
@@ -86,6 +148,7 @@ class GlobalExceptionHandlerTest {
             assertThat(response.getBody()).isNotNull();
             assertThat(response.getBody().error().code()).isEqualTo("UNSUPPORTED_MEDIA_TYPE");
             assertThat(response.getBody().error().message()).contains("text/plain");
+            assertThat(response.getBody().error().message()).contains("application/*+json");
         }
 
         @Test
@@ -209,5 +272,35 @@ class GlobalExceptionHandlerTest {
             assertThat(response.getBody().error().message())
                     .doesNotContain("Something unexpected broke");
         }
+    }
+
+    /** Reads the body with Spring's own Jackson 3 converter and returns the exception it raises. */
+    private static HttpMessageNotReadableException readWithTheRealConverter(InputStream body) {
+        var message = new MockHttpInputMessage(body);
+        message.getHeaders().setContentType(MediaType.APPLICATION_JSON);
+        try {
+            new JacksonJsonHttpMessageConverter().read(EventIngestionRequest.class, message);
+        } catch (HttpMessageNotReadableException ex) {
+            return ex;
+        } catch (IOException ex) {
+            throw new AssertionError("The converter let an IOException through", ex);
+        }
+        throw new AssertionError("The converter read the body without an error");
+    }
+
+    /** A body stream that sends the given start, then fails as a slow link does. */
+    private static InputStream bodyThatTimesOutAfter(String start) {
+        byte[] bytes = start.getBytes(StandardCharsets.UTF_8);
+        return new InputStream() {
+            private int next;
+
+            @Override
+            public int read() throws IOException {
+                if (next < bytes.length) {
+                    return bytes[next++];
+                }
+                throw new SocketTimeoutException("Read timed out");
+            }
+        };
     }
 }

@@ -166,16 +166,23 @@ Wraps an `EventIngestionResponse` payload in a standard `{"data": ...}` envelope
 
 ### Error Codes
 
-| Code | HTTP Status | Description |
-|------|-------------|-------------|
-| `VALIDATION_ERROR` | 400 | CloudEvents envelope validation failed |
-| `MALFORMED_REQUEST` | 400 | Request body is empty or is not valid JSON |
-| `UNSUPPORTED_MEDIA_TYPE` | 415 | `Content-Type` is not JSON (e.g. `text/plain`); the `Accept` response header lists what is read |
-| `PAYLOAD_VALIDATION_ERROR` | 422 | FHIR payload failed structural validation |
-| `DUPLICATE_EVENT` | 200 | Event already received (idempotent) |
-| `KAFKA_PUBLISH_FAILURE` | 500 | Failed to publish to Kafka — source system should retry |
-| `INTERNAL_ERROR` | 500 | Unexpected server error |
-| `NOT_FOUND` | 404 | Resource not found |
+"Retry?" tells the source system whether sending the same event again can succeed.
+
+| Code | HTTP Status | Description | Retry? |
+|------|-------------|-------------|--------|
+| `VALIDATION_ERROR` | 400 | CloudEvents envelope validation failed | No. Fix the event. |
+| `MALFORMED_REQUEST` | 400 | Request body is empty or is not valid JSON | No. Fix the event. |
+| `REQUEST_BODY_INCOMPLETE` | 408 | The body did not arrive in full, for example a read timeout on a slow link. The connection is closed. | Yes. |
+| `UNSUPPORTED_MEDIA_TYPE` | 415 | `Content-Type` is not JSON (e.g. `text/plain`); the `Accept` response header lists what is read | No. Send `application/json` or an `application/*+json` type. |
+| `PAYLOAD_VALIDATION_ERROR` | 422 | FHIR payload failed structural validation | No. Fix the event. |
+| `DUPLICATE_EVENT` | 200 | Event already received (idempotent) | No. It is already stored. |
+| `KAFKA_PUBLISH_FAILURE` | 500 | Failed to publish to Kafka — source system should retry | Yes. |
+| `INTERNAL_ERROR` | 500 | Unexpected server error | Yes. |
+| `NOT_FOUND` | 404 | No endpoint at this path | No. Fix the URL. |
+| `METHOD_NOT_ALLOWED` | 405 | Wrong HTTP method, for example `GET /v1/events`; the `Allow` response header lists the methods | No. Use `POST`. |
+| `NOT_ACCEPTABLE` | 406 | The `Accept` request header does not allow a JSON response | No. Accept `application/json`. |
+| `BAD_REQUEST` | 400 | Spring refused the request before it reached the endpoint | No. Fix the request. |
+| Any other HTTP status name | 4xx | Any other request error Spring raises. The code is the status name, for example `PAYLOAD_TOO_LARGE`. | No. Fix the request. |
 
 ---
 

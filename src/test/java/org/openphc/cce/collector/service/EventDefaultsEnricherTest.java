@@ -13,6 +13,7 @@ import org.openphc.cce.common.fhir.ClinicalEventTimeExtractor;
 import org.openphc.cce.common.fhir.ResourceTypeDetector;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -203,6 +204,39 @@ class EventDefaultsEnricherTest {
             // Encounter prefers period.start
             assertThat(entity.getEventTime())
                     .isEqualTo(OffsetDateTime.parse("2026-03-01T08:00:00Z"));
+        }
+
+        @Test
+        @DisplayName("stamps a verified Consent at its latest verificationDate, not its proposal dateTime")
+        void stampsVerifiedConsentAtLatestVerificationDate() {
+            EventIngestionRequest request = requestWithoutOptionals();
+            request.setData(mapper.valueToTree(Map.of(
+                    "resourceType", "Consent",
+                    "dateTime", "2026-11-11T09:00:00Z",
+                    "verification", List.of(
+                            Map.of("verified", true, "verificationDate", "2026-11-11T15:00:00Z"),
+                            Map.of("verified", true, "verificationDate", "2026-11-11T12:00:00Z")))));
+            InboundEventLog entity = baseEntity();
+
+            enricher.enrich(request, entity);
+
+            assertThat(entity.getEventTime())
+                    .isEqualTo(OffsetDateTime.parse("2026-11-11T15:00:00Z"));
+        }
+
+        @Test
+        @DisplayName("stamps an unverified Consent at its dateTime")
+        void stampsUnverifiedConsentAtDateTime() {
+            EventIngestionRequest request = requestWithoutOptionals();
+            request.setData(mapper.valueToTree(Map.of(
+                    "resourceType", "Consent",
+                    "dateTime", "2026-11-11T09:00:00Z")));
+            InboundEventLog entity = baseEntity();
+
+            enricher.enrich(request, entity);
+
+            assertThat(entity.getEventTime())
+                    .isEqualTo(OffsetDateTime.parse("2026-11-11T09:00:00Z"));
         }
 
         @Test

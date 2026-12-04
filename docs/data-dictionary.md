@@ -1,3 +1,15 @@
+| `Observation` | `effectiveDateTime` → `effectiveInstant` → `effectivePeriod.start` → `issued` → `effectivePeriod.end` |
+| `Encounter` | `period.start` → `period.end` |
+| `EpisodeOfCare` | `period.start` → `period.end` |
+| `Procedure` | `performedDateTime` → `performedPeriod.start` → `performedPeriod.end` |
+| `Immunization` | `occurrenceDateTime` |
+| `MedicationAdministration` | `effectiveDateTime` → `effectivePeriod.start` → `effectivePeriod.end` |
+| `MedicationDispense` | `whenHandedOver` → `whenPrepared` |
+| `MedicationRequest` | `authoredOn` |
+| `Condition` | `onsetDateTime` → `onsetPeriod.start` → `recordedDate` |
+| `AllergyIntolerance` | `onsetDateTime` → `recordedDate` → `lastOccurrence` |
+| `ServiceRequest` | `occurrenceDateTime` → `authoredOn` → `occurrencePeriod.end` |
+| `Consent` | `verification.verificationDate` → `dateTime` |
 # CCE Collector Service — Data Dictionary
 
 Consolidated reference for all database tables, columns, enums, CloudEvents fields, and Kafka message fields.
@@ -208,10 +220,10 @@ The `event_time` column captures the **clinical occurrence time** — when the c
 
 Extraction is **best-effort**: an unmapped resource type, a missing field, or an unparseable value yields `null` and the fallback chain takes over — so populating `event_time` can only ever *improve* accuracy where a clinical field is present, never regress or fail ingestion.
 
-FHIR has no single "when did this happen" field; each resource type carries its own, and most are polymorphic choice types (`effective[x]`, `performed[x]`, `occurrence[x]`). The extractor probes an ordered list of concrete JSON fields per resource type and takes the first that parses. A `Period`'s `end` says when the encounter *finished* rather than when the clinical act occurred, so it is the **last resort** in each list — tried only after every other field, including that same Period's `start`.
+FHIR has no single "when did this happen" field; each resource type carries its own, and most are polymorphic choice types (`effective[x]`, `performed[x]`, `occurrence[x]`). The extractor probes an ordered list of paths per resource type and takes the first that parses. A path is dot-separated (`effectiveDateTime`, `period.start`, `verification.verificationDate`); an array met on the way is followed into each of its elements, and when a path reaches several dates the latest is taken. A source sends the whole resource again each time it changes, so the newest date is the change the event reports. A `Period`'s `end` says when the encounter *finished* rather than when the clinical act occurred, so it is the **last resort** in each list — tried only after every other field, including that same Period's `start`.
 
 The mapping is `ClinicalEventTimeExtractor` in
-[cce-common-util](https://github.com/openphc/cce-common-util/blob/release-2.0.0/src/main/java/org/openphc/cce/common/fhir/ClinicalEventTimeExtractor.java),
+[cce-common-util](https://github.com/openphc/cce-common-util/blob/release-2.1.0/src/main/java/org/openphc/cce/common/fhir/ClinicalEventTimeExtractor.java),
 shared with the Matcher Service. That matters more than it looks: this service stamps `event_time` from
 it, and the Matcher Service derives a completed step's `completed_at` — and so its SLA verdict — from
 the same reading of the same payload. The two services held separate copies until 2.0.0, and they had
@@ -229,8 +241,11 @@ candidate order below is the reconciled one; sharing the class is what stops it 
 | `Condition` | `onsetDateTime` → `onsetPeriod.start` → `recordedDate` |
 | `ServiceRequest` | `occurrenceDateTime` → `authoredOn` → `occurrencePeriod.end` |
 | `DiagnosticReport` | `effectiveDateTime` → `issued` → `effectivePeriod.end` |
+| `Composition` | `date` |
 
-A `Period`'s `end` bound is always the last-resort candidate in each row above — it reflects "when it finished," not when the clinical act occurred, so every other field (including that same Period's `start`, where present) is tried first.
+A `Consent` resolves to when it was verified once it has been. Its `dateTime` is when it was proposed, and a verified Consent still carries it, so `verification.verificationDate` is tried first; a Consent verified more than once resolves to its latest verification, and an unverified one to its `dateTime`.
+
+Wherever a row has a `Period`, its `end` bound is the last-resort candidate — it reflects "when it finished," not when the clinical act occurred, so every other field (including that same Period's `start`, where present) is tried first.
 
 Dates are parsed leniently via HAPI FHIR's `DateTimeType`, which handles partial precision (`2026`, `2026-03`, `2026-03-15`) as well as full timestamps with offsets. Values are normalized to UTC.
 

@@ -8,6 +8,25 @@
 
 ---
 
+## Unreleased — a verified Consent's `event_time` is its verification date
+
+**Branch:** `release-2.1.0`
+
+### Summary
+
+`event_time` for a `Consent` is now `verification.verificationDate` when the Consent has been
+verified, and `dateTime` only when it has not. Before, it was always `dateTime`, which is when the
+consent was proposed, so a verification was recorded at the moment the consent was requested. A
+Consent verified more than once gets its latest verification date. The rule lives in cce-common-util's
+`ClinicalEventTimeExtractor`, so the Matcher Service reads the same time for the same payload.
+
+- Comes with `cce-common-util` `release-2.1.0` carrying the KE-35 change; this service has no code
+  change of its own.
+- Rows already in `inbound_event_log` keep the `event_time` they were stored with.
+- [data-dictionary.md](data-dictionary.md) §8 now lists every resource type the extractor maps.
+
+---
+
 ## Unreleased — Spring Boot 4.2, HAPI FHIR 9.0.0 and Jackson 3
 
 **Branch:** `release-2.1.0`

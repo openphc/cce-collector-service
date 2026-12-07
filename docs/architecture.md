@@ -4,7 +4,7 @@
 
 The Collector Service is the **single point of entry** for all clinical events into the Care Coordination Engine (CCE) platform. No external system publishes directly to Kafka — every event flows through the Collector.
 
-It receives clinical events from external EHR/RHIE systems (via openHIM mediators or direct integrations), validates them as CloudEvents v1.0 envelopes with FHIR R4 or plain JSON payloads, and publishes them to Kafka for downstream processing by the Compliance Service.
+It receives clinical events from external EHR/RHIE systems (via openHIM mediators or direct integrations), validates them as CloudEvents v1.0 envelopes with FHIR R4 or plain JSON payloads, and publishes them to Kafka for downstream processing by the Matcher Service.
 
 ## 2. Responsibilities
 
@@ -22,7 +22,7 @@ It receives clinical events from external EHR/RHIE systems (via openHIM mediator
 
 ### Explicit Exclusions
 
-- Protocol matching, step completion, or compliance tracking → **Compliance Service**
+- Protocol matching, step completion, or compliance tracking → **Matcher Service**
 - Time-based state transitions → **Scheduler Service**
 - OAuth token management, routing, rate limiting → **Gateway Service**
 - Analytics or reporting → **Analytics Service**
@@ -53,7 +53,7 @@ It receives clinical events from external EHR/RHIE systems (via openHIM mediator
                            │  Kafka: cce.events.inbound
                            ▼
 ┌─────────────────────────────────────────────────────────────┐
-│              CCE Compliance Service                           │
+│              CCE Matcher Service                           │
 │    Match → Enroll → Complete Steps → Detect Deviations       │
 └─────────────────────────────────────────────────────────────┘
 ```
@@ -80,9 +80,11 @@ It receives clinical events from external EHR/RHIE systems (via openHIM mediator
 org.openphc.cce.collector/
 ├── CollectorServiceApplication.java       # Spring Boot entry point
 ├── config/                                # Spring configuration beans
-│   ├── KafkaTopicProperties.java          #   @ConfigurationProperties for cce.kafka.* topic names, publish timeout & topic creation config
+│   ├── KafkaPublishProperties.java        #   @ConfigurationProperties for cce.kafka.* publish timeout
+│   │                                      #   & topic creation config (the topic name is shared)
 │   ├── KafkaTopicConfig.java              #   Declares NewTopic bean for auto-creation on startup
-│   ├── FhirConfig.java                    #   FhirContext.forR4() singleton bean
+│   ├── CommonUtilConfig.java              #   Imports FhirConfig, ClinicalEventTimeExtractor,
+│   │                                      #   KafkaTopicProperties from cce-common-util
 │   ├── JpaConfig.java                     #   Enables JPA repositories & transactions
 │   ├── SecurityConfig.java                #   Stateless security, CSRF disabled
 │   ├── WebConfig.java                     #   CORS configuration
@@ -101,7 +103,6 @@ org.openphc.cce.collector/
 │   ├── CloudEventValidator.java           #   CloudEvents v1.0 envelope validation
 │   ├── PayloadValidator.java              #   Payload validation: branches on datacontenttype (FHIR / JSON / unsupported)
 │   ├── EventDefaultsEnricher.java         #   Generates correlationId if absent, fills time if absent, derives event_time
-│   ├── ClinicalEventTimeExtractor.java    #   Extracts clinical occurrence time from FHIR payload (for event_time)
 │   ├── EventPublisher.java                #   Publishes enriched EventIngestionRequest to Kafka
 │   ├── DeduplicationService.java          #   DB dedup with configurable lookback window
 │   └── RejectionService.java              #   Updates inbound_event_log with rejection details
@@ -123,7 +124,7 @@ org.openphc.cce.collector/
 │       ├── DuplicateEventException.java
 │       └── PatientIdNotFoundException.java
 └── fhir/
-    ├── FhirResourceParser.java            # HAPI FHIR parse + type detection
+    ├── FhirResourceParser.java            # HAPI FHIR parse (type detection: common-util)
     ├── FhirResourceValidator.java         # Structural validation + subject cross-check
     └── PatientIdExtractor.java            # Extracts patient UPID from FHIR resource (Patient identifier[], subject/patient reference)
 
@@ -148,15 +149,20 @@ src/main/resources/
     c. subject must be non-empty (patient UPID required by CCE)
     d. If validation fails → 400 + update inbound_event_log status = 'REJECTED' with rejection details
  3. Deduplication Check
-    a. Query PostgreSQL: check if (source, cloudevents_id) exists within lookback window
-       - If exists → update status = 'DUPLICATE', return 200 (idempotent)
-    b. If not found → proceed (DB unique constraint is authoritative)
+    a. Query PostgreSQL: is there an earlier attempt for (source, cloudevents_id) within the lookback window that is final?
+       - Final = status 'ACCEPTED' (the event is in Kafka), or 'REJECTED' because the event is wrong (for example INVALID_FHIR)
+       - If yes → return 200 "duplicate" (idempotent). Nothing is processed.
+    b. If no → proceed. An earlier attempt is not final when:
+       - it is 'REJECTED' with KAFKA_PUBLISH_FAILURE or INTERNAL_ERROR (the Collector failed), or
+       - it is still 'RECEIVED' (the Collector stopped in the middle)
  4. Persist to inbound_event_log (status = 'RECEIVED', raw_payload = original body)
+    a. First attempt → new row
+    b. Retry of an event whose earlier attempt is not final → the same row, set back to 'RECEIVED'
  5. Apply Server-Side Defaults
     a. Generate correlationid if absent (UUID with "corr-" prefix)
     b. Fill time with server received_at if absent
     c. Derive event_time (clinical occurrence time) from FHIR payload via
-       ClinicalEventTimeExtractor; fall back to envelope time, then received_at
+       ClinicalEventTimeExtractor (cce-common-util); fall back to envelope time, then received_at
  7. Payload Validation
     a. If datacontenttype = application/fhir+json:
        i.   Parse data via HAPI FHIR
@@ -172,12 +178,13 @@ src/main/resources/
        ii.  If invalid → status = 'REJECTED', rejection_reason = INVALID_JSON, return 422
        iii. No FHIR-specific validation is performed
     c. Other datacontenttype values → status = 'REJECTED', rejection_reason = UNSUPPORTED_CONTENT_TYPE, return 400
- 8. Update inbound_event_log.status = 'ACCEPTED'
- 9. Publish to Kafka synchronously
+ 8. Publish to Kafka synchronously
     a. Key = subject (patient_id) — per-patient ordering
-    b. On success: return HTTP 202 Accepted with ingestion receipt
-    c. On failure: update inbound_event_log status = 'REJECTED', rejection_reason = KAFKA_PUBLISH_FAILURE, return HTTP 500
-       Source system (openHIM) will retry based on its retry policy
+    b. On failure: update inbound_event_log status = 'REJECTED', rejection_reason = KAFKA_PUBLISH_FAILURE, return HTTP 500
+       Source system (openHIM) will retry based on its retry policy. The retry is processed again (step 4b).
+ 9. Update inbound_event_log.status = 'ACCEPTED'
+    a. Only after the publish worked. ACCEPTED means the event is in Kafka.
+    b. Return HTTP 202 Accepted with ingestion receipt
 ```
 
 ## 7. Database Schema
@@ -218,8 +225,13 @@ The unique constraint on `inbound_event_log` serves as the permanent deduplicati
 
 ### Idempotency Contract
 
-- Same event submitted twice → **200 OK** with `status: "duplicate"` (not 409)
+- An event that was already accepted, submitted again → **200 OK** with `status: "duplicate"` (not 409)
 - Event is **not** re-published to Kafka on duplicate
+- An event that was rejected because it is wrong (for example `INVALID_FHIR`), submitted again → also **200 OK** with `status: "duplicate"`. The same event gives the same result, so the rejection is final.
+- An event that was rejected because the Collector failed, submitted again → processed again. It is not a duplicate.
+  - This covers two rejection reasons only: `KAFKA_PUBLISH_FAILURE` and `INTERNAL_ERROR`.
+  - Example: the first attempt failed at the Kafka publish (500, `REJECTED`). The retry is published and gets 202.
+- An event that is still `RECEIVED` (the Collector stopped in the middle), submitted again → processed again.
 - Standard idempotent POST pattern used by openHIM mediators
 
 ## 9. Kafka Integration
@@ -228,7 +240,7 @@ The unique constraint on `inbound_event_log` serves as the permanent deduplicati
 
 | Topic | Key | Purpose |
 |-------|-----|---------|
-| `cce.events.inbound` | `subject` (patient UPID) | Validated events for Compliance Service |
+| `cce.events.inbound` | `subject` (patient UPID) | Validated events for Matcher Service |
 
 > **Note:** Rejected events are tracked in `inbound_event_log` (status = REJECTED, rejection_reason, error_details). No dead-letter topic is implemented — rejection monitoring is done via database queries and the `cce.collector.events.rejected` counter metric (tagged by reason).
 
@@ -247,7 +259,7 @@ All producer settings are env-var-configurable via `application.yml` (see Deploy
 
 ### Topic Auto-Creation
 
-`KafkaTopicConfig` declares a `NewTopic` bean that creates the inbound topic on startup (if it doesn't already exist). Configuration is managed via `KafkaTopicProperties.TopicConfig` (`cce.kafka.topic-config.*`):
+`KafkaTopicConfig` declares a `NewTopic` bean that creates the inbound topic on startup (if it doesn't already exist), under the name cce-common-util's `KafkaTopicProperties` supplies (`cce.kafka.topics.inbound-events`). The creation settings are local, in `KafkaPublishProperties.TopicConfig` (`cce.kafka.topic-config.*`) — no other service creates this topic:
 
 | Setting | Default | Env Var | Production Override |
 |---------|---------|---------|--------------------|
@@ -261,9 +273,34 @@ All producer settings are env-var-configurable via `application.yml` (see Deploy
 
 ### Kafka Publish
 
-Kafka publish is **synchronous** within the HTTP request. On failure, the Collector returns HTTP 500 and marks the event as `REJECTED` with `KAFKA_PUBLISH_FAILURE`. The source system (openHIM) is expected to retry.
+Kafka publish is **synchronous** within the HTTP request. On failure, the Collector returns HTTP 500 and marks the event as `REJECTED` with `KAFKA_PUBLISH_FAILURE`.
 
-> **No outbox pattern.** There is no scheduled retry for failed Kafka publishes. The Collector relies on the source system's retry behaviour.
+**Which rejected events are tried again.** Only the ones that were rejected because the Collector failed:
+
+| Rejection reason | Tried again? | Why |
+|---|---|---|
+| `KAFKA_PUBLISH_FAILURE` | Yes | The event was valid. Kafka did not take it. |
+| `INTERNAL_ERROR` | Yes | Something unexpected failed after the event was stored. |
+| every other reason (`INVALID_FHIR`, `INVALID_JSON`, …) | No | The event is wrong. Sending it again gives the same result. |
+
+A failed publish is repaired in two ways:
+
+- **The source retries.** The retry is processed again on the same row. It is not answered "duplicate".
+- **The republish job** (`RejectedEventRepublisher`). It is **off by default**. Turn it on with `CCE_COLLECTOR_REPUBLISH_ENABLED=true`.
+  - Example: after a Kafka outage, turn it on until the waiting events are published, then turn it off.
+  - It runs every minute. It reads the stored `REJECTED` events with one of the two reasons above, oldest first.
+  - It sends each one through the normal steps again, from its stored `raw_payload`: validation, Kafka publish, then `ACCEPTED`.
+  - It stops a run after 3 Kafka failures in a row, because Kafka is most likely down. The next run tries again.
+  - There is no limit on how often one event is tried. An event that fails on every run is tried again on every run, for as long as the job is on.
+
+An event can reach Kafka twice. Example: the publish timed out here but reached the broker later, and the job published it again. This is safe. The Matcher skips an event it has already processed (same CloudEvents id and source).
+
+**Timeouts.** The emitter's timeout for a call to the Collector must be longer than `max.block.ms` + `publish-timeout-seconds`.
+
+- Collector: `max.block.ms` 3 s, `publish-timeout-seconds` 10 s.
+- Emitter: `CCE_COLLECTOR_TIMEOUT` 15 s.
+
+If the emitter's timeout is shorter, the emitter gives up and retries while the Collector is still publishing.
 
 ## 10. Payload Handling
 
@@ -307,18 +344,18 @@ Any `datacontenttype` other than `application/fhir+json` or `application/json` i
 
 The `type` field is a mandatory CloudEvents v1.0 attribute. The Collector validates only that it is **present and non-empty** — it does not enforce any specific format or pattern. The emitter adaptor (openHIM mediator) sets the value; the Collector passes it through to Kafka unchanged.
 
-> **Tier 1 structural matching** in the Compliance Service uses `data.resourceType` (payload), not the envelope `type`.
+> **Tier 1 structural matching** in the Matcher Service uses `data.resourceType` (payload), not the envelope `type`.
 
-## 11. Compliance Service Contract
+## 11. Matcher Service Contract
 
-The Compliance Service consumes CloudEvents JSON objects from `cce.events.inbound` with these guarantees from the Collector:
+The Matcher Service consumes CloudEvents JSON objects from `cce.events.inbound` with these guarantees from the Collector:
 
 1. **`subject` is always present** — used for patient protocol instance lookup
-2. **`type` is always present and non-empty** — passed through from the emitter; Compliance Service uses `data.resourceType` (not `type`) for Tier 1 structural matching
+2. **`type` is always present and non-empty** — passed through from the emitter; Matcher Service uses `data.resourceType` (not `type`) for Tier 1 structural matching
 3. **`data` contains a valid payload** — FHIR R4 resource (parseable via HAPI FHIR) when `datacontenttype` is `application/fhir+json`; valid JSON object when `datacontenttype` is `application/json`
 4. **Field names use CloudEvents spec convention (lowercase)** — e.g., `specversion`, `datacontenttype`, `correlationid`
 5. **Kafka key is `subject`** — per-patient ordering
 6. **`correlationid` is always present** — for distributed tracing
 7. **Each message maps to an `inbound_event_log` row** — authoritative source of truth
 
-The Collector does NOT populate `protocolinstanceid`, `protocoldefinitionid`, or `actionid` — the Compliance Service resolves these independently.
+The Collector does NOT populate `protocolinstanceid`, `protocoldefinitionid`, or `actionid` — the Matcher Service resolves these independently.

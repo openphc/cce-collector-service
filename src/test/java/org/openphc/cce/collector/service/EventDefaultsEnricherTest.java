@@ -1,6 +1,5 @@
 package org.openphc.cce.collector.service;
 
-import ca.uhn.fhir.context.FhirContext;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
@@ -9,7 +8,8 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.openphc.cce.collector.api.dto.EventIngestionRequest;
 import org.openphc.cce.collector.domain.model.InboundEventLog;
-import org.openphc.cce.collector.fhir.FhirResourceParser;
+import org.openphc.cce.common.fhir.ClinicalEventTimeExtractor;
+import org.openphc.cce.common.fhir.ResourceTypeDetector;
 
 import java.time.OffsetDateTime;
 import java.util.Map;
@@ -33,8 +33,7 @@ class EventDefaultsEnricherTest {
     void setUp() {
         ClinicalEventTimeExtractor extractor =
                 new ClinicalEventTimeExtractor(new SimpleMeterRegistry());
-        FhirResourceParser parser = new FhirResourceParser(FhirContext.forR4());
-        enricher = new EventDefaultsEnricher(extractor, parser);
+        enricher = new EventDefaultsEnricher(extractor, new ResourceTypeDetector());
     }
 
     /**
@@ -116,6 +115,19 @@ class EventDefaultsEnricherTest {
             assertThat(entity.getCorrelationId()).isEqualTo("existing-corr-id");
             // Request is NOT mutated
             assertThat(request.getCorrelationid()).isEqualTo("existing-corr-id");
+        }
+
+        @Test
+        @DisplayName("keeps the correlationId of an earlier attempt when the request has none")
+        void keepsCorrelationIdOfEarlierAttempt() {
+            EventIngestionRequest request = requestWithoutOptionals();
+            InboundEventLog entity = baseEntity();
+            entity.setCorrelationId("corr-first-attempt");
+
+            enricher.enrich(request, entity);
+
+            assertThat(entity.getCorrelationId()).isEqualTo("corr-first-attempt");
+            assertThat(request.getCorrelationid()).isEqualTo("corr-first-attempt");
         }
 
         @Test

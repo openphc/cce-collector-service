@@ -34,9 +34,9 @@ Ingest a single CloudEvents-formatted clinical event.
 | `facilityid` | `string` | No | Facility identifier |
 | `facilityname` | `string` | No | Facility display name (pass-through only — never derived from `data`) |
 | `sourceeventid` | `string` | No | Source-system internal event identifier |
-| `protocolinstanceid` | `string` | No | Protocol instance reference (set by Compliance Service) |
-| `protocoldefinitionid` | `string` | No | Protocol definition reference (set by Compliance Service) |
-| `actionid` | `string` | No | Action/step reference (set by Compliance Service) |
+| `protocolinstanceid` | `string` | No | Protocol instance reference (set by Matcher Service) |
+| `protocoldefinitionid` | `string` | No | Protocol definition reference (set by Matcher Service) |
+| `actionid` | `string` | No | Action/step reference (set by Matcher Service) |
 
 > **Note:** Field names use **lowercase** as per CloudEvents HTTP binding specification. `EventIngestionRequest` is annotated `@JsonIgnoreProperties(ignoreUnknown = true)` — any field not in the list above is **silently discarded** on ingestion, not captured as a generic extension attribute. A new CloudEvents extension (as `facilityname` was until this field was added) must be added to this DTO explicitly, or it never reaches `raw_payload`, Kafka, or anything downstream.
 
@@ -216,5 +216,5 @@ Multi-word field names follow the CloudEvents convention of concatenated lowerca
 | Max event ID length | 50 characters | — |
 | Dedup lookback window | 30 days (configurable) | `CCE_COLLECTOR_DEDUP_LOOKBACK_DAYS` |
 | Kafka publish retries | 3 (producer-level) | `SPRING_KAFKA_PRODUCER_RETRIES` |
-| Kafka publish timeout | 30 seconds | `CCE_COLLECTOR_KAFKA_PUBLISH_TIMEOUT_SECONDS` |
+| Kafka publish timeout | 10 seconds | `CCE_COLLECTOR_KAFKA_PUBLISH_TIMEOUT_SECONDS` |
 | Max payload size | 1 MB | `CCE_COLLECTOR_MAX_PAYLOAD_SIZE` |

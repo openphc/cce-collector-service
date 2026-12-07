@@ -4,7 +4,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.openphc.cce.collector.api.dto.EventIngestionRequest;
 import org.openphc.cce.collector.domain.model.InboundEventLog;
 import org.hl7.fhir.r4.model.ResourceType;
-import org.openphc.cce.collector.fhir.FhirResourceParser;
+import org.openphc.cce.common.fhir.ClinicalEventTimeExtractor;
+import org.openphc.cce.common.fhir.ResourceTypeDetector;
 import org.springframework.stereotype.Service;
 
 import java.time.OffsetDateTime;
@@ -40,12 +41,12 @@ public class EventDefaultsEnricher {
     private static final String CORRELATION_ID_PREFIX = "corr-";
 
     private final ClinicalEventTimeExtractor clinicalEventTimeExtractor;
-    private final FhirResourceParser fhirResourceParser;
+    private final ResourceTypeDetector resourceTypeDetector;
 
     public EventDefaultsEnricher(ClinicalEventTimeExtractor clinicalEventTimeExtractor,
-                                 FhirResourceParser fhirResourceParser) {
+                                 ResourceTypeDetector resourceTypeDetector) {
         this.clinicalEventTimeExtractor = clinicalEventTimeExtractor;
-        this.fhirResourceParser = fhirResourceParser;
+        this.resourceTypeDetector = resourceTypeDetector;
     }
 
     /**
@@ -65,17 +66,26 @@ public class EventDefaultsEnricher {
     }
 
     /**
-     * Generate a correlation ID if absent: {@code "corr-" + UUID}.
-     * Sets the value on both entity and request.
+     * Set the correlation ID on both entity and request.
+     *
+     * <ul>
+     *   <li>The request has one: use it.</li>
+     *   <li>The request has none, but the row has one from an earlier attempt: keep it.
+     *       So an event that is tried again keeps the same correlation ID.</li>
+     *   <li>Neither has one: generate {@code "corr-" + UUID}.</li>
+     * </ul>
      */
     private void enrichCorrelationId(EventIngestionRequest request, InboundEventLog inbound) {
-        if (isBlank(request.getCorrelationid())) {
+        if (!isBlank(request.getCorrelationid())) {
+            inbound.setCorrelationId(request.getCorrelationid());
+        } else if (!isBlank(inbound.getCorrelationId())) {
+            request.setCorrelationid(inbound.getCorrelationId());
+            log.debug("Kept correlationId of the earlier attempt: {}", inbound.getCorrelationId());
+        } else {
             String generated = CORRELATION_ID_PREFIX + UUID.randomUUID();
             inbound.setCorrelationId(generated);
             request.setCorrelationid(generated);
             log.debug("Generated correlationId: {}", generated);
-        } else {
-            inbound.setCorrelationId(request.getCorrelationid());
         }
     }
 
@@ -119,7 +129,7 @@ public class EventDefaultsEnricher {
     private OffsetDateTime extractClinicalEventTime(EventIngestionRequest eventIngestionRequest) {
         try {
             ResourceType fhirResourceType =
-                    fhirResourceParser.detectResourceType(eventIngestionRequest.getData());
+                    resourceTypeDetector.detect(eventIngestionRequest.getData());
             return clinicalEventTimeExtractor.extract(fhirResourceType, eventIngestionRequest.getData());
         } catch (Exception ex) {
             log.warn("Failed to extract clinical event time — falling back: {}", ex.getMessage());

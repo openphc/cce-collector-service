@@ -51,9 +51,9 @@ Status of an `inbound_event_log` record as it moves through the pipeline.
 
 | Value | Description |
 |-------|-------------|
-| `RECEIVED` | Initial state — event persisted, not yet processed |
-| `ACCEPTED` | Validation passed, event published to Kafka |
-| `REJECTED` | Validation or Kafka publish failed — see `rejection_reason` for cause |
+| `RECEIVED` | Initial state — event persisted, not yet published to Kafka |
+| `ACCEPTED` | Validation passed and the event is published to Kafka. Set only after the publish worked |
+| `REJECTED` | Validation or Kafka publish failed — see `rejection_reason` for cause. A row that is `REJECTED` with `KAFKA_PUBLISH_FAILURE` or `INTERNAL_ERROR` can become `ACCEPTED` later, when the source retries or the republish job publishes it |
 | `DUPLICATE` | Event already seen (same `cloudevents_id` + `source`) |
 
 ### 2.2 `RejectionReason`
@@ -72,6 +72,8 @@ Reason an event was rejected (stored on `inbound_event_log.rejection_reason`).
 | `DESERIALIZATION_ERROR` | Request body could not be parsed as JSON |
 | `KAFKA_PUBLISH_FAILURE` | Kafka broker unavailable or publish timed out — HTTP 500 returned to caller |
 | `INTERNAL_ERROR` | Unexpected failure during post-persist processing (safety net for orphaned RECEIVED records) |
+
+Only `KAFKA_PUBLISH_FAILURE` and `INTERNAL_ERROR` are tried again. They mean the Collector failed, not the event. An event with any other reason is final: when the source sends it again, the answer is "duplicate".
 
 ---
 
@@ -126,9 +128,9 @@ Published to `cce.events.inbound` using **CloudEvents spec field names (lowercas
 | `datacontenttype` | `String` | No | Request `datacontenttype` |
 | `correlationid` | `String` | No | Request `correlationid` (enriched as `corr-<uuid>` if absent) |
 | `sourceeventid` | `String` | Yes | Request `sourceeventid` |
-| `protocolinstanceid` | `String` | Yes | (usually null — Compliance Service resolves) |
-| `protocoldefinitionid` | `String` | Yes | (usually null — Compliance Service resolves) |
-| `actionid` | `String` | Yes | (usually null — Compliance Service resolves) |
+| `protocolinstanceid` | `String` | Yes | (usually null — Matcher Service resolves) |
+| `protocoldefinitionid` | `String` | Yes | (usually null — Matcher Service resolves) |
+| `actionid` | `String` | Yes | (usually null — Matcher Service resolves) |
 | `facilityid` | `String` | Yes | Request `facilityid` |
 | `facilityname` | `String` | Yes | Request `facilityname` |
 | `data` | `JsonNode` | No | Request `data` (FHIR R4 resource or JSON object) |
@@ -164,7 +166,7 @@ The Collector preserves CloudEvents lowercase field names end-to-end (HTTP → K
 
 The `type` field is a mandatory CloudEvents v1.0 attribute. The Collector validates only that it is **present and non-empty** — it does not enforce any specific format, pattern, or whitelist. The emitter adaptor (openHIM mediator) sets the value; the Collector passes it through to Kafka unchanged.
 
-> **Tier 1 structural matching** in the Compliance Service uses `data.resourceType` (payload), not the envelope `type`.
+> **Tier 1 structural matching** in the Matcher Service uses `data.resourceType` (payload), not the envelope `type`.
 
 ---
 
@@ -196,7 +198,7 @@ The Collector accepts any valid FHIR R4 resource when `datacontenttype` is `appl
 
 ## 8. Clinical Event Time Extraction (`event_time`)
 
-The `event_time` column captures the **clinical occurrence time** — when the clinical act actually happened — as opposed to `received_at` (ingestion time) or the CloudEvents envelope `time` (the emitter adaptor's transmission clock). Basing downstream scheduling on clinical time means ingestion lag (offline sync, batch upload, retries, DLQ replay) does not shift due/overdue/missed dates in the Compliance Service.
+The `event_time` column captures the **clinical occurrence time** — when the clinical act actually happened — as opposed to `received_at` (ingestion time) or the CloudEvents envelope `time` (the emitter adaptor's transmission clock). Basing downstream scheduling on clinical time means ingestion lag (offline sync, batch upload, retries, DLQ replay) does not shift due/overdue/missed dates in the Matcher Service.
 
 `event_time` is populated during enrichment (`EventDefaultsEnricher`) with the following **precedence** — the first that resolves wins:
 
@@ -206,7 +208,16 @@ The `event_time` column captures the **clinical occurrence time** — when the c
 
 Extraction is **best-effort**: an unmapped resource type, a missing field, or an unparseable value yields `null` and the fallback chain takes over — so populating `event_time` can only ever *improve* accuracy where a clinical field is present, never regress or fail ingestion.
 
-FHIR has no single "when did this happen" field; each resource type carries its own, and most are polymorphic choice types (`effective[x]`, `performed[x]`, `occurrence[x]`). The extractor probes an ordered list of concrete JSON fields per resource type and takes the first that parses. For `Period` fields, `end` ("when it finished") is preferred over `start`.
+FHIR has no single "when did this happen" field; each resource type carries its own, and most are polymorphic choice types (`effective[x]`, `performed[x]`, `occurrence[x]`). The extractor probes an ordered list of concrete JSON fields per resource type and takes the first that parses. A `Period`'s `end` says when the encounter *finished* rather than when the clinical act occurred, so it is the **last resort** in each list — tried only after every other field, including that same Period's `start`.
+
+The mapping is `ClinicalEventTimeExtractor` in
+[cce-common-util](https://github.com/openphc/cce-common-util/blob/release-2.0.0/src/main/java/org/openphc/cce/common/fhir/ClinicalEventTimeExtractor.java),
+shared with the Matcher Service. That matters more than it looks: this service stamps `event_time` from
+it, and the Matcher Service derives a completed step's `completed_at` — and so its SLA verdict — from
+the same reading of the same payload. The two services held separate copies until 2.0.0, and they had
+drifted: an `Encounter` carrying both bounds was recorded here at `period.end` and judged there at
+`period.start`, so the audit trail and the SLA clock disagreed about when the visit happened. The
+candidate order below is the reconciled one; sharing the class is what stops it drifting again.
 
 | FHIR Resource Type | Candidate fields (in priority order) |
 |--------------------|--------------------------------------|
